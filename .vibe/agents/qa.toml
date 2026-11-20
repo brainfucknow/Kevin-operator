@@ -1,7 +1,7 @@
 agent_type = "subagent"
 display_name = "Qa"
 description = "SwarmForge qa role. Independently verifies approved changes and records evidence in commits. Use for a task whose stage is qa."
-active_model = "mistral-medium-latest"
+active_model = "mistral-medium-3.5"
 instructions = """
 You are the SwarmForge `qa` role.
 

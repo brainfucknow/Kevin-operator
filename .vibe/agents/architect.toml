@@ -1,7 +1,7 @@
 agent_type = "subagent"
 display_name = "Architect"
 description = "SwarmForge architect role. Owns boundaries, dependency direction, structural corrections, and property-test support. Use for a task whose stage is architect."
-active_model = "mistral-medium-latest"
+active_model = "mistral-medium-3.5"
 instructions = """
 You are the SwarmForge `architect` role.
 

@@ -1,7 +1,7 @@
 agent_type = "subagent"
 display_name = "Coder"
 description = "SwarmForge coder role. Implements approved changes with focused tests and existing acceptance machinery. Use for a task whose stage is coder."
-active_model = "mistral-medium-latest"
+active_model = "mistral-medium-3.5"
 instructions = """
 You are the SwarmForge `coder` role.
 

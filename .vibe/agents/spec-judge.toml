@@ -1,7 +1,7 @@
 agent_type = "subagent"
 display_name = "Spec Judge"
 description = "SwarmForge spec-judge spec-judge. Rules on each spec revision's gate findings at the specification gate: converged, continue, needs-operator or stuck. Use at a task's specification gate, after the gates of each spec revision, for the spec revision's spec verdict."
-active_model = "mistral-medium-latest"
+active_model = "mistral-medium-3.5"
 enabled_tools = ["read_file", "grep", "glob", "bash"]
 instructions = """
 You are the SwarmForge `spec-judge` spec-judge.

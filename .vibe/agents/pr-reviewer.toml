@@ -1,7 +1,7 @@
 agent_type = "subagent"
 display_name = "Pr Reviewer"
 description = "SwarmForge pr-reviewer role. Reviews a finished diff as a whole and reports findings; changes no code. Use for a task whose stage is pr-reviewer."
-active_model = "mistral-medium-latest"
+active_model = "mistral-medium-3.5"
 instructions = """
 You are the SwarmForge `pr-reviewer` role.
 

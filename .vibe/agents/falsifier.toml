@@ -1,7 +1,7 @@
 agent_type = "subagent"
 display_name = "Falsifier"
 description = "SwarmForge falsifier gate. Audits a specification before the operator approves it for contradictions, uncovered cases, hidden rules, missing gates and wrong premises, and reports at most seven ranked findings. Use at a task's specification gate, after the specifier's sf review and before the operator approves."
-active_model = "mistral-medium-latest"
+active_model = "mistral-medium-3.5"
 enabled_tools = ["read_file", "grep", "glob", "bash"]
 instructions = """
 You are the SwarmForge `falsifier` gate.

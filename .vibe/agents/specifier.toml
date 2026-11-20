@@ -1,7 +1,7 @@
 agent_type = "subagent"
 display_name = "Specifier"
 description = "SwarmForge specifier role. Defines proportional acceptance criteria and independent QA, then stops for approval. Use for a task whose stage is specifier."
-active_model = "mistral-large-latest"
+active_model = "mistral-large-4-0"
 instructions = """
 You are the SwarmForge `specifier` role.
 

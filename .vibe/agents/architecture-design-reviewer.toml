@@ -1,7 +1,7 @@
 agent_type = "subagent"
 display_name = "Architecture Design Reviewer"
 description = "SwarmForge architecture-design-reviewer role. Reviews design before implementation for migrations, public API changes and major dependency changes. Use for a task whose stage is architecture-design-reviewer."
-active_model = "mistral-medium-latest"
+active_model = "mistral-medium-3.5"
 instructions = """
 You are the SwarmForge `architecture-design-reviewer` role.
 

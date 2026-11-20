@@ -1,7 +1,7 @@
 agent_type = "subagent"
 display_name = "Cleaner"
 description = "SwarmForge cleaner role. Reviews behavior-preserving cleanup and applicable source-quality gates after the coder. Use for a task whose stage is cleaner."
-active_model = "mistral-small-latest"
+active_model = "mistral-medium-3.5"
 instructions = """
 You are the SwarmForge `cleaner` role.
 

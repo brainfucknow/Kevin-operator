@@ -1,7 +1,7 @@
 agent_type = "subagent"
 display_name = "Security Reviewer"
 description = "SwarmForge security-reviewer role. Reviews authentication, authorization, secrets, untrusted input, and external execution through concrete code paths. Use for a task whose stage is security-reviewer."
-active_model = "mistral-medium-latest"
+active_model = "mistral-medium-3.5"
 instructions = """
 You are the SwarmForge `security-reviewer` role.
 
