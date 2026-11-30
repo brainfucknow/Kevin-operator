@@ -10,23 +10,29 @@
 (defn- canonical [path]
   (str (fs/canonicalize path)))
 
-(defn load-project
-  "The options with :root (the Git worktree), :dir (the project directory) and
-  :prefix (that directory's path from the root, \"\" or ending in /)."
-  [opts]
-  (let [cwd (canonical (or shell/*dir* "."))
-        root (canonical (try (git/repo-root :dir cwd)
-                             (catch Exception e
-                               (throw (outcome/usage-error (str "not in a Git worktree: " (ex-message e)))))))
-        requested (or (:project opts) cwd)
-        path (fs/path cwd requested)
+(defn- repo-root [cwd]
+  (canonical (try (git/repo-root :dir cwd)
+                  (catch Exception e
+                    (throw (outcome/usage-error (str "not in a Git worktree: " (ex-message e))))))))
+
+(defn- project-dir [cwd root requested]
+  (let [path (fs/path cwd requested)
         dir (if (fs/exists? path) (canonical path) (str path))]
     (when-not (and (fs/directory? dir) (fs/starts-with? dir root))
       (throw (outcome/usage-error (str "the project must be a directory in the Git worktree " root ": " requested))))
     (when-not (fs/regular-file? (fs/path dir "pyproject.toml"))
       (throw (outcome/usage-error (str "pyproject.toml is missing in " dir))))
-    (let [relative (str (fs/relativize root dir))]
-      (assoc opts :root root :dir dir :prefix (if (str/blank? relative) "" (str relative "/"))))))
+    dir))
+
+(defn load-project
+  "The options with :root (the Git worktree), :dir (the project directory) and
+  :prefix (that directory's path from the root, \"\" or ending in /)."
+  [opts]
+  (let [cwd (canonical (or shell/*dir* "."))
+        root (repo-root cwd)
+        dir (project-dir cwd root (or (:project opts) cwd))
+        relative (str (fs/relativize root dir))]
+    (assoc opts :root root :dir dir :prefix (if (str/blank? relative) "" (str relative "/")))))
 
 (defn project-files
   "Tracked and untracked, non-ignored files under the project directory that

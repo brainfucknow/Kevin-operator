@@ -32,8 +32,10 @@
    ["coverage.py" #(when (fs/which "uv") "the project's own, else 7.18.0 through uv")]
    ["mutmut" #(when (and (fs/which "uv") (not (windows?))) "3.9.0 through uv")]])
 
+(def ^:private checks (into {} probes))
+
 (defn- available [label]
-  ((get (into {} probes) label)))
+  ((checks label)))
 
 (defn require-tools [command labels]
   (doseq [label labels]

@@ -76,25 +76,28 @@
           (shell/emit (crap/review (crap/score (radon/functions (radon-report project scoped)) data)))
           status)))))
 
+(defn- jscpd-args [dir config root files]
+  (let [max-bytes (reduce max 0 (map #(fs/size (fs/path root %)) files))]
+    (into (vec (rest tools/jscpd))
+          (concat ["--format" "python" "--min-tokens" "30" "--min-lines" "5"
+                   "--max-lines" (str (inc max-bytes))
+                   "--max-size" (str (inc max-bytes) "b")
+                   "--reporters" "json" "--output" (str dir) "--config" (str config)
+                   "--absolute" "--no-gitignore" "--silent" "--noTips" "--"]
+                  (map #(str (fs/path root %)) (sort files))))))
+
+(defn- run-jscpd [dir config root files]
+  (spit (str config) "{}\n")
+  (let [exit (shell/run (first tools/jscpd) (jscpd-args dir config root files))]
+    (when-not (zero? exit)
+      (throw (outcome/usage-error (str "jscpd failed (exit " exit ")"))))))
+
 (defn- jscpd-report [{:keys [root] :as project} files]
   (let [dir (artifacts/run-dir project "jscpd")
-        report (fs/path dir "jscpd-report.json")
-        config (fs/path dir "jscpd.json")]
+        report (fs/path dir "jscpd-report.json")]
     (if (empty? files)
       (spit (str report) "{\"duplicates\":[]}\n")
-      (do
-        (spit (str config) "{}\n")
-        (let [max-bytes (reduce max 0 (map #(fs/size (fs/path root %)) files))
-              args (into (vec (rest tools/jscpd))
-                         (concat ["--format" "python" "--min-tokens" "30" "--min-lines" "5"
-                                  "--max-lines" (str (inc max-bytes))
-                                  "--max-size" (str (inc max-bytes) "b")
-                                  "--reporters" "json" "--output" (str dir) "--config" (str config)
-                                  "--absolute" "--no-gitignore" "--silent" "--noTips" "--"]
-                                 (map #(str (fs/path root %)) (sort files))))
-              exit (shell/run (first tools/jscpd) args)]
-          (when-not (zero? exit)
-            (throw (outcome/usage-error (str "jscpd failed (exit " exit ")")))))))
+      (run-jscpd dir (fs/path dir "jscpd.json") root files))
     (let [json (artifacts/json-report "jscpd" report)]
       (when-not (vector? (get json "duplicates"))
         (throw (outcome/usage-error (str "jscpd report is missing its duplicates array: " report))))

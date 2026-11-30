@@ -39,13 +39,9 @@ cli()
   "mutmut's source paths: the top-level directories of production source, and
   the top-level files that hold a selected function."
   [{:keys [prefix]} files selected]
-  (let [top (fn [file] (first (str/split (subs file (count prefix)) #"/")))
-        dirs (keep #(let [relative (subs % (count prefix))]
-                      (when (str/includes? relative "/") (top %)))
-                   files)
-        tops (keep #(let [relative (subs (:file %) (count prefix))]
-                      (when-not (str/includes? relative "/") relative))
-                   selected)]
+  (let [split (fn [path] (str/split (subs path (count prefix)) #"/" 2))
+        dirs (for [[top tail] (map split files) :when tail] top)
+        tops (for [[top tail] (map (comp split :file) selected) :when (nil? tail)] top)]
     (vec (sort (set (concat dirs tops))))))
 
 (defn- copy-project [{:keys [root prefix] :as project} target]
@@ -55,19 +51,21 @@ cli()
     (fs/create-dirs (fs/parent destination))
     (fs/copy (fs/path root file) destination {:replace-existing true})))
 
-(defn- mutmut [project uv-args copy env args capture?]
-  (binding [shell/*dir* (str copy)]
-    (if capture?
-      (let [{:keys [exit out err]} (process/shell
-                                    {:dir (str copy) :out :string :err :string :continue true
-                                     :extra-env env
-                                     :cmd (into ["uv"] (concat uv-args ["python" "../mutmut_launcher.py"] args))})]
-        (when-not (zero? exit)
-          (throw (outcome/usage-error (str "mutmut " (first args) " failed (exit " exit "): " (str/trim err)))))
-        out)
-      (let [exit (shell/run "uv" (concat uv-args ["python" "../mutmut_launcher.py"] args) env)]
-        (when-not (zero? exit)
-          (throw (outcome/usage-error (str "mutmut run failed (exit " exit ") in " copy))))))))
+(defn- mutmut-args [uv-args args]
+  (concat uv-args ["python" "../mutmut_launcher.py"] args))
+
+(defn- run-mutmut [uv-args copy env args]
+  (let [exit (binding [shell/*dir* (str copy)] (shell/run "uv" (mutmut-args uv-args args) env))]
+    (when-not (zero? exit)
+      (throw (outcome/usage-error (str "mutmut run failed (exit " exit ") in " copy))))))
+
+(defn- mutmut-results [uv-args copy env]
+  (let [{:keys [exit out err]} (process/shell {:dir (str copy) :out :string :err :string :continue true
+                                               :extra-env env
+                                               :cmd (into ["uv"] (mutmut-args uv-args ["results" "--all" "true"]))})]
+    (when-not (zero? exit)
+      (throw (outcome/usage-error (str "mutmut results failed (exit " exit "): " (str/trim err)))))
+    out))
 
 (defn- run-mutants [project files selected]
   (let [dir (artifacts/run-dir project "mutation")
@@ -81,8 +79,8 @@ cli()
                                        :pytest_args (pytest/ordinary-args (:pytest project))}))]
     (copy-project project copy)
     (spit (str (fs/path dir "mutmut_launcher.py")) launcher)
-    (mutmut project uv-args copy env (into ["run" "--max-children" "4"] (map #(str % "*") prefixes)) false)
-    (let [results (mutation/parse-results (mutmut project uv-args copy env ["results" "--all" "true"] true))
+    (run-mutmut uv-args copy env (into ["run" "--max-children" "4"] (map #(str % "*") prefixes)))
+    (let [results (mutation/parse-results (mutmut-results uv-args copy env))
           selected-results (into (sorted-map) (filter (fn [[name _]] (some #(str/starts-with? name %) prefixes))) results)
           counts (into (sorted-map) (mutation/tally results prefixes))]
       (spit (str outcomes) (json/generate-string {:counts counts :mutants selected-results} {:pretty true}))

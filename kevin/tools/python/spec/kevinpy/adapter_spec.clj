@@ -151,3 +151,53 @@
         (write dir "src/demo/calc.py" "def a():\n    return 2\n")
         (should-contain "demo.calc.x_a__mutmut_*"
                         (with-out-str (should= 0 (cli/main ["mutate" "--list" "--project" dir]))))))))
+
+(defn- radon-calc [cmd]
+  (when (= "uvx" (first cmd))
+    {:out (json/generate-string
+           {"src/demo/calc.py" [{"type" "function" "name" "a" "lineno" 1 "endline" 2
+                                 "complexity" 1 "closures" []}]})}))
+
+(defn- mutation-run [results]
+  (fn [_ cmd]
+    (cond
+      (radon-calc cmd) (radon-calc cmd)
+      (some #{"results"} cmd) {:out results}
+      :else {})))
+
+(describe "kevin py mutate"
+  (it "runs mutmut on the changed functions and passes when every mutant is killed"
+    (with-repo (mutation-run "    demo.calc.x_a__mutmut_1: killed\n    demo.calc.x_b__mutmut_1: survived\n")
+      (fn [dir]
+        (write dir "src/demo/calc.py" "def a():\n    return 2\n")
+        (let [output (with-out-str (should= 0 (cli/main ["mutate" "--project" dir])))]
+          (should-contain "mutants: 1, killed 1" output)
+          (should= 1 (count (fs/glob dir "tmp/mutation/run-*/outcomes.json")))))))
+  (it "fails when a selected mutant survives"
+    (with-repo (mutation-run "    demo.calc.x_a__mutmut_1: survived\n")
+      (fn [dir]
+        (write dir "src/demo/calc.py" "def a():\n    return 2\n")
+        (should= 1 (cli/main ["mutate" "--project" dir])))))
+  (it "stops with mutmut's message when it cannot report results"
+    (with-repo (fn [_ cmd] (if (some #{"results"} cmd) {:exit 3 :err "boom"} (radon-calc cmd)))
+      (fn [dir]
+        (write dir "src/demo/calc.py" "def a():\n    return 2\n")
+        (should-throw clojure.lang.ExceptionInfo "mutmut results failed (exit 3): boom"
+                      (cli/main ["mutate" "--project" dir]))))))
+
+(describe "kevin py dry"
+  (it "reports the clones jscpd finds in the production source"
+    (with-repo (fn [_ cmd]
+                 (when (= "npx" (first cmd))
+                   (spit (str (after "--output" cmd) "/jscpd-report.json") "{\"duplicates\":[]}")
+                   {}))
+      (fn [dir]
+        (should-contain "jscpd report written to" (with-out-str (should= 0 (cli/main ["dry" "--project" dir]))))))))
+
+(describe "kevin py tools"
+  (it "lists each tool with its version and succeeds when uv is available"
+    (with-repo (fn [_ _] {})
+      (fn [_]
+        (let [output (with-out-str (should= 0 (cli/main ["tools"])))]
+          (should-contain "uv: 1.0" output)
+          (should-contain "Node.js: 1.0" output))))))
