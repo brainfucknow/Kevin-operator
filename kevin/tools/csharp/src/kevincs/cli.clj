@@ -343,7 +343,8 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
                      (fs/delete-if-exists (shell/in-dir report-path))
                      (shell/run "dotnet"
                                 (into (cond-> ["stryker" "--reporter" "json" "--reporter" "progress" "--output" stryker-dir]
-                                        (not (:all opts)) (conj (str "--since:" (git/merge-base (git/base-ref opts)))))
+                                        (not (:all opts))
+                                        (conj (str "--since:" (git/merge-base (git/base-ref opts)))))
                                       extra))))]
     (cond
       (and (not (zero? status)) (not (shell/exists? report-path)))
