@@ -30,10 +30,25 @@
         (keep #(when-let [[_ name status] (re-matches #"\s+(\S+): (.+)" %)] [name (str/trim status)]))
         (str/split-lines text)))
 
+(defn source-paths
+  "mutmut's source paths: the top-level directories of production source
+  `files`, and the top-level files that hold a `selected` unit. Paths are from
+  the Git root; `prefix` is the project directory's path from there."
+  [prefix files selected]
+  (let [split (fn [path] (str/split (subs path (count prefix)) #"/" 2))
+        dirs (for [[top tail] (map split files) :when tail] top)
+        tops (for [[top tail] (map (comp split :file) selected) :when (nil? tail)] top)]
+    (vec (sort (set (concat dirs tops))))))
+
+(defn select-results
+  "The results whose mutant names start with one of `prefixes`, by name."
+  [results prefixes]
+  (into (sorted-map)
+        (filter (fn [[name _]] (some #(str/starts-with? name %) prefixes)))
+        results))
+
 (defn tally [results prefixes]
-  (frequencies (for [[name status] results
-                     :when (some #(str/starts-with? name %) prefixes)]
-                 status)))
+  (into (sorted-map) (frequencies (vals (select-results results prefixes)))))
 
 (def ^:private killed #{"killed" "caught by type check"})
 

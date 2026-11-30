@@ -38,7 +38,7 @@
   '#{kevincore.shell kevincore.git kevincore.dotnet kevinjs.cli kevincs.cli kevincs.cobertura kevinfs.cli kevinvb.cli kevinrb.cli
      kevincpp.cli kevinrust.cli kevinrust.analysis kevinrust.artifacts kevinrust.mutation kevinrust.project
      kevinrust.snapshot kevinrust.testing kevinrust.tools
-     kevinpy.cli kevinpy.analysis kevinpy.artifacts kevinpy.mutate kevinpy.project kevinpy.testing
+     kevinpy.cli kevinpy.analysis kevinpy.artifacts kevinpy.dry kevinpy.mutate kevinpy.project kevinpy.testing
      kevinpy.tools kevinpy.uv})
 
 (def dotnet-entrypoints '#{kevinfs.cli kevinvb.cli})

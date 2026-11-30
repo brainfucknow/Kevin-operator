@@ -2,9 +2,8 @@
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
             [clojure.string :as str]
-            [kevincore.outcome :as outcome]))
-
-(def jscpd ["npx" "--yes" "jscpd@4.3.0"])
+            [kevincore.outcome :as outcome]
+            [kevinpy.pins :as pins]))
 
 (defn windows? []
   (str/starts-with? (str (System/getProperty "os.name")) "Windows"))
@@ -26,11 +25,11 @@
    ["Python" python-version]
    ["Node.js" #(probe ["node" "--version"])]
    ["npx" #(probe ["npx" "--version"])]
-   ["jscpd" #(probe (conj jscpd "--version"))]
-   ["radon" #(probe ["uvx" "--from" "radon==6.0.1" "radon" "--version"])]
-   ["pytest" #(when (fs/which "uv") "the project's own, else 9.0.2 through uv")]
-   ["coverage.py" #(when (fs/which "uv") "the project's own, else 7.18.0 through uv")]
-   ["mutmut" #(when (and (fs/which "uv") (not (windows?))) "3.9.0 through uv")]])
+   ["jscpd" #(probe (conj pins/jscpd "--version"))]
+   ["radon" #(probe (conj pins/radon "--version"))]
+   ["pytest" #(when (fs/which "uv") (str "the project's own, else " (pins/version "pytest") " through uv"))]
+   ["coverage.py" #(when (fs/which "uv") (str "the project's own, else " (pins/version "coverage") " through uv"))]
+   ["mutmut" #(when (and (fs/which "uv") (not (windows?))) (str (pins/version "mutmut") " through uv"))]])
 
 (def ^:private checks (into {} probes))
 

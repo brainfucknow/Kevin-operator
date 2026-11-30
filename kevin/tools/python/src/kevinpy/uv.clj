@@ -5,15 +5,8 @@
             [kevincore.outcome :as outcome]
             [kevincore.shell :as shell]
             [kevinpy.artifacts :as artifacts]
+            [kevinpy.pins :as pins]
             [kevinpy.pytest :as pytest]))
-
-(def pins
-  "The tool each importable module comes from, at the version the guide pins."
-  {"pytest" "pytest==9.0.2"
-   "coverage" "coverage==7.18.0"
-   "mutmut" "mutmut==3.9.0"})
-
-(def radon ["uvx" "--from" "radon==6.0.1" "radon"])
 
 (defn- base-args [{:keys [locked dir groups extras]}]
   (into ["run" (if locked "--locked" "--frozen") "--project" dir]
@@ -43,7 +36,7 @@
                                :cmd args :extra-env (environment project nil)})]
     (when-not (zero? (:exit result)) (throw (uv-error result)))
     (into (base-args project)
-          (mapcat #(vector "--with" (pins %)))
+          (mapcat #(vector "--with" (pins/requirements %)))
           (remove str/blank? (str/split (str/trim (:out result)) #"\s+")))))
 
 (defn pytest-args
@@ -67,3 +60,13 @@
         {:keys [message] :as result} (pytest/outcome command exit)]
     (when message (println (str "kevin py: " message)))
     result))
+
+(defn radon-report
+  "radon's complexity report for `files`, paths from the Git root."
+  [{:keys [root]} files]
+  (let [{:keys [exit out]} (binding [shell/*dir* root]
+                             (shell/capture (first pins/radon)
+                                            (concat (rest pins/radon) ["cc" "-j" "--"] (sort files))))]
+    (when-not (zero? exit)
+      (throw (outcome/usage-error (str "radon failed (exit " exit ")"))))
+    (artifacts/parse-json "radon" out)))

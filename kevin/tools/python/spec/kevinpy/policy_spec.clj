@@ -123,48 +123,59 @@
       (should= [1 2] (coverage/changed-coverage data {"a.py" #{2 3 4}}))
       (should= [0 0] (coverage/changed-coverage data {"a.py" #{9} "b.py" #{1}})))))
 
+(def ^:private crap-units (get (radon/functions radon-report) "src/demo/calc.py"))
+
+(def ^:private crap-data {:executed #{10 11 12 13 15} :missing #{14 16 20 31 32}})
+
 (describe "Python CRAP"
-  (let [units (get (radon/functions radon-report) "src/demo/calc.py")
-        data {:executed #{10 11 12 13 15} :missing #{14 16 20 31 32}}]
-    (it "measures a function without the lines of its nested functions"
-      (should= 0.5 (crap/line-coverage data (first units)))
-      (should= 0.5 (crap/line-coverage data (second units))))
-    (it "counts a function with no measured lines as covered and a file without data as uncovered"
-      (should= 1.0 (crap/line-coverage {:executed #{} :missing #{}} (first units)))
-      (should= 0.0 (crap/line-coverage nil (first units))))
-    (it "scores each function and fails above ten"
-      (let [scored (crap/score {"src/demo/calc.py" units} {})
-            by-name (into {} (map (juxt :name identity)) scored)]
-        (should= 30.0 (:crap (by-name "outer.inner")))
-        (should= 2.0 (:crap (by-name "outer")))
-        (should= 1 (:status (crap/review scored)))
-        (should= 0 (:status (crap/review (crap/score {"src/demo/calc.py" units}
-                                                    {"src/demo/calc.py" {:executed (set (range 1 40))
-                                                                         :missing #{}}}))))))))
+  (it "measures a function without the lines of its nested functions"
+    (should= 0.5 (crap/line-coverage crap-data (first crap-units)))
+    (should= 0.5 (crap/line-coverage crap-data (second crap-units))))
+  (it "counts a function with no measured lines as covered and a file without data as uncovered"
+    (should= 1.0 (crap/line-coverage {:executed #{} :missing #{}} (first crap-units)))
+    (should= 0.0 (crap/line-coverage nil (first crap-units))))
+  (it "scores each function and fails above ten"
+    (let [scored (crap/score {"src/demo/calc.py" crap-units} {})
+          by-name (into {} (map (juxt :name identity)) scored)]
+      (should= 30.0 (:crap (by-name "outer.inner")))
+      (should= 2.0 (:crap (by-name "outer")))
+      (should= 1 (:status (crap/review scored)))
+      (should= 0 (:status (crap/review (crap/score {"src/demo/calc.py" crap-units}
+                                                  {"src/demo/calc.py" {:executed (set (range 1 40))
+                                                                       :missing #{}}})))))))
+
+(def ^:private mutation-units (radon/mutation-units radon-report))
 
 (describe "Python mutation selection"
-  (let [units (radon/mutation-units radon-report)]
-    (it "selects the top-level units that changed lines touch"
-      (should= [["outer" "demo.calc.x_outer__mutmut_"]]
-               (mapv (juxt :name :prefix) (mutation/eligible units {"src/demo/calc.py" #{12}} ""))))
-    (it "names methods with mutmut's class separator, from the project directory"
-      (should= ["demo.calc.xǁBoxǁsize__mutmut_"]
-               (mapv :prefix (mutation/eligible {"p/src/demo/calc.py" (get units "src/demo/calc.py")}
-                                                {"p/src/demo/calc.py" #{32}} "p/"))))
-    (it "ignores units no changed line touches"
-      (should= [] (mutation/eligible units {"src/demo/calc.py" #{25}} "")))))
+  (it "selects the top-level units that changed lines touch"
+    (should= [["outer" "demo.calc.x_outer__mutmut_"]]
+             (mapv (juxt :name :prefix) (mutation/eligible mutation-units {"src/demo/calc.py" #{12}} ""))))
+  (it "names methods with mutmut's class separator, from the project directory"
+    (should= ["demo.calc.xǁBoxǁsize__mutmut_"]
+             (mapv :prefix (mutation/eligible {"p/src/demo/calc.py" (get mutation-units "src/demo/calc.py")}
+                                              {"p/src/demo/calc.py" #{32}} "p/"))))
+  (it "ignores units no changed line touches"
+    (should= [] (mutation/eligible mutation-units {"src/demo/calc.py" #{25}} "")))
+  (it "gives mutmut top-level source directories and the top-level files that hold a selected unit"
+    (should= ["main.py" "pkg" "src"]
+             (mutation/source-paths "p/" ["p/src/demo/calc.py" "p/pkg/a.py" "p/main.py" "p/other.py"]
+                                    [{:file "p/main.py"} {:file "p/src/demo/calc.py"}]))))
+
+(def ^:private mutmut-results
+  (mutation/parse-results (str "    demo.calc.x_f__mutmut_1: killed\n"
+                               "    demo.calc.x_f__mutmut_2: no tests\n"
+                               "    demo.calc.x_g__mutmut_1: survived\n"
+                               "    demo.calc.x_f2__mutmut_1: survived\n")))
 
 (describe "mutmut outcomes"
-  (let [text (str "    demo.calc.x_f__mutmut_1: killed\n"
-                  "    demo.calc.x_f__mutmut_2: no tests\n"
-                  "    demo.calc.x_g__mutmut_1: survived\n"
-                  "    demo.calc.x_f2__mutmut_1: survived\n")
-        results (mutation/parse-results text)]
-    (it "counts the selected mutants by outcome"
-      (should= {"killed" 1 "no tests" 1}
-               (mutation/tally results ["demo.calc.x_f__mutmut_"])))
-    (it "fails on any selected mutant that is not killed"
-      (should= 1 (mutation/verdict {"killed" 1 "no tests" 1}))
-      (should= 1 (mutation/verdict {"suspicious" 1}))
-      (should= 0 (mutation/verdict {"killed" 4 "caught by type check" 1}))
-      (should= 0 (mutation/verdict {})))))
+  (it "keeps the results of the selected functions only"
+    (should= ["demo.calc.x_f__mutmut_1" "demo.calc.x_f__mutmut_2"]
+             (keys (mutation/select-results mutmut-results ["demo.calc.x_f__mutmut_"]))))
+  (it "counts the selected mutants by outcome"
+    (should= {"killed" 1 "no tests" 1}
+             (mutation/tally mutmut-results ["demo.calc.x_f__mutmut_"])))
+  (it "fails on any selected mutant that is not killed"
+    (should= 1 (mutation/verdict {"killed" 1 "no tests" 1}))
+    (should= 1 (mutation/verdict {"suspicious" 1}))
+    (should= 0 (mutation/verdict {"killed" 4 "caught by type check" 1}))
+    (should= 0 (mutation/verdict {}))))

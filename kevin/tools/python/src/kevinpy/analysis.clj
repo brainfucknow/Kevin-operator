@@ -1,7 +1,7 @@
 (ns kevinpy.analysis
+  "coverage and crap: the ordinary tests under coverage.py, scored with radon."
   (:require [babashka.fs :as fs]
             [cheshire.core :as json]
-            [kevincore.jscpd :as jscpd]
             [kevincore.outcome :as outcome]
             [kevincore.shell :as shell]
             [kevinpy.artifacts :as artifacts]
@@ -10,7 +10,6 @@
             [kevinpy.project :as project]
             [kevinpy.pytest :as pytest]
             [kevinpy.radon :as radon]
-            [kevinpy.tools :as tools]
             [kevinpy.uv :as uv]))
 
 (defn- measure [project uv-args data-file raw]
@@ -58,14 +57,6 @@
                          (if (zero? total) " (no coverage data for changed lines)" "")))))
     status))
 
-(defn radon-report [{:keys [root]} files]
-  (let [{:keys [exit out]} (binding [shell/*dir* root]
-                             (shell/capture (first uv/radon)
-                                            (concat (rest uv/radon) ["cc" "-j" "--"] (sort files))))]
-    (when-not (zero? exit)
-      (throw (outcome/usage-error (str "radon failed (exit " exit ")"))))
-    (artifacts/parse-json "radon" out)))
-
 (defn crap [project]
   (let [files (project/source-files project)
         scoped (if (:all project) files (set (keys (project/changed-lines project files))))]
@@ -73,41 +64,5 @@
       (do (println "no changed production Python files to score") 0)
       (let [{:keys [status data]} (collect-coverage project files)]
         (if (zero? status)
-          (shell/emit (crap/review (crap/score (radon/functions (radon-report project scoped)) data)))
+          (shell/emit (crap/review (crap/score (radon/functions (uv/radon-report project scoped)) data)))
           status)))))
-
-(defn- jscpd-args [dir config root files]
-  (let [max-bytes (reduce max 0 (map #(fs/size (fs/path root %)) files))]
-    (into (vec (rest tools/jscpd))
-          (concat ["--format" "python" "--min-tokens" "30" "--min-lines" "5"
-                   "--max-lines" (str (inc max-bytes))
-                   "--max-size" (str (inc max-bytes) "b")
-                   "--reporters" "json" "--output" (str dir) "--config" (str config)
-                   "--absolute" "--no-gitignore" "--silent" "--noTips" "--"]
-                  (map #(str (fs/path root %)) (sort files))))))
-
-(defn- run-jscpd [dir config root files]
-  (spit (str config) "{}\n")
-  (let [exit (shell/run (first tools/jscpd) (jscpd-args dir config root files))]
-    (when-not (zero? exit)
-      (throw (outcome/usage-error (str "jscpd failed (exit " exit ")"))))))
-
-(defn- jscpd-report [{:keys [root] :as project} files]
-  (let [dir (artifacts/run-dir project "jscpd")
-        report (fs/path dir "jscpd-report.json")]
-    (if (empty? files)
-      (spit (str report) "{\"duplicates\":[]}\n")
-      (run-jscpd dir (fs/path dir "jscpd.json") root files))
-    (let [json (artifacts/json-report "jscpd" report)]
-      (when-not (vector? (get json "duplicates"))
-        (throw (outcome/usage-error (str "jscpd report is missing its duplicates array: " report))))
-      (println (str "jscpd report written to " report))
-      json)))
-
-(defn dry [project]
-  (tools/require-tools "dry" ["Node.js" "npx"])
-  (let [files (project/source-files project)
-        changed (project/changed-lines project files)
-        report (jscpd-report project files)
-        known (when changed (merge (zipmap files (repeat #{})) changed))]
-    (shell/emit (jscpd/review (jscpd/parse-clones report) known (:root project)))))

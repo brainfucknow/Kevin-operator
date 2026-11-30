@@ -2,6 +2,7 @@
   (:require [kevincore.outcome :as outcome]
             [kevincore.shell :as shell]
             [kevinpy.analysis :as analysis]
+            [kevinpy.dry :as dry]
             [kevinpy.mutate :as mutate]
             [kevinpy.options :as options]
             [kevinpy.project :as project]
@@ -13,7 +14,7 @@
    "property" #(testing/test-run "property" %)
    "coverage" analysis/coverage
    "crap" analysis/crap
-   "dry" analysis/dry
+   "dry" dry/dry
    "mutate" mutate/mutate})
 
 (def ^:private help-args #{"help" "--help" "-h"})

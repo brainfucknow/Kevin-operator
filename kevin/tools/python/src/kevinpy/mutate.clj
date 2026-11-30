@@ -5,7 +5,6 @@
             [clojure.string :as str]
             [kevincore.outcome :as outcome]
             [kevincore.shell :as shell]
-            [kevinpy.analysis :as analysis]
             [kevinpy.artifacts :as artifacts]
             [kevinpy.mutation :as mutation]
             [kevinpy.project :as project]
@@ -34,15 +33,6 @@ from mutmut.__main__ import cli
 sys.argv = ['mutmut'] + sys.argv[1:]
 cli()
 ")
-
-(defn- source-paths
-  "mutmut's source paths: the top-level directories of production source, and
-  the top-level files that hold a selected function."
-  [{:keys [prefix]} files selected]
-  (let [split (fn [path] (str/split (subs path (count prefix)) #"/" 2))
-        dirs (for [[top tail] (map split files) :when tail] top)
-        tops (for [[top tail] (map (comp split :file) selected) :when (nil? tail)] top)]
-    (vec (sort (set (concat dirs tops))))))
 
 (defn- copy-project [{:keys [root prefix] :as project} target]
   (doseq [file (project/project-files project)
@@ -75,14 +65,14 @@ cli()
         uv-args (uv/supply project ["pytest" "mutmut"])
         env (assoc (uv/environment project nil)
                    "KEVIN_PY_MUTMUT" (json/generate-string
-                                      {:source_paths (source-paths project files selected)
+                                      {:source_paths (mutation/source-paths (:prefix project) files selected)
                                        :pytest_args (pytest/ordinary-args (:pytest project))}))]
     (copy-project project copy)
     (spit (str (fs/path dir "mutmut_launcher.py")) launcher)
     (run-mutmut uv-args copy env (into ["run" "--max-children" "4"] (map #(str % "*") prefixes)))
     (let [results (mutation/parse-results (mutmut-results uv-args copy env))
-          selected-results (into (sorted-map) (filter (fn [[name _]] (some #(str/starts-with? name %) prefixes))) results)
-          counts (into (sorted-map) (mutation/tally results prefixes))]
+          selected-results (mutation/select-results results prefixes)
+          counts (mutation/tally results prefixes)]
       (spit (str outcomes) (json/generate-string {:counts counts :mutants selected-results} {:pretty true}))
       (println (str "mutants: " (count selected-results)
                     (apply str (map (fn [[status n]] (str ", " status " " n)) counts))))
@@ -100,7 +90,7 @@ cli()
         changed (project/changed-lines project files)
         selected (if (empty? changed)
                    []
-                   (mutation/eligible (radon/mutation-units (analysis/radon-report project (keys changed)))
+                   (mutation/eligible (radon/mutation-units (uv/radon-report project (keys changed)))
                                       changed prefix))]
     (cond
       (empty? selected) (do (println "no eligible functions") 0)
