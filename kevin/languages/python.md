@@ -24,7 +24,7 @@ the pinned version for that run only:
 
 | Tool | Version | Used by |
 | --- | --- | --- |
-| pytest | 9.0.2 | `test`, `property`, `coverage`, `crap`, `mutate` |
+| pytest | 9.0.3 | `test`, `property`, `coverage`, `crap`, `mutate` |
 | coverage.py | 7.18.0 | `coverage`, `crap` |
 | radon | 6.0.1 | `crap`, `mutate` |
 | mutmut | 3.9.0 | `mutate` |
@@ -86,7 +86,7 @@ committed, staged, unstaged, and untracked changes. It excludes deleted files.
 | Command | Behavior |
 | --- | --- |
 | `coverage` | Runs the ordinary tests under coverage.py and writes `tmp/coverage/run-*/coverage.json` with production source only. Shows how many changed lines with coverage data ran. |
-| `crap` | Scores each function, method and nested function that radon lists in changed production files. A function's lines exclude its nested functions. Coverage is executed lines over measured lines: 1 with none measured, 0 when the file has no coverage data. Scores above 10 fail. Use `--all` to score all production source. |
+| `crap` | Scores each function, method and nested function that radon lists in changed production files. A function's lines exclude its nested functions. radon does not list a class defined inside a function, so its lines count toward that function and its methods get no score. Coverage is executed lines over measured lines: 1 with none measured, 0 when the file has no coverage data. Scores above 10 fail. Use `--all` to score all production source. |
 | `dry` | Writes `tmp/jscpd/run-*/jscpd-report.json` and shows both paths and line ranges of each clone. A clone fails the check when either range touches a changed line. Use `--all` to report all clones. |
 | `mutate` | Runs a baseline of the ordinary tests, then mutmut with four workers on the functions that changed lines touch, in a copy under `tmp/mutation/run-*/`. Writes `outcomes.json` there and shows the count per outcome. Any selected mutant that is not killed fails the check. Use `--list` to preview the selection. No eligible function passes. |
 

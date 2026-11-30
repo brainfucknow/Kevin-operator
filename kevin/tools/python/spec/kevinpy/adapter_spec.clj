@@ -33,7 +33,7 @@
           (let [[cmd] @runs]
             (should= ["uv" "run" "--frozen"] (take 3 cmd))
             (should= "test" (after "--group" cmd))
-            (should= "pytest==9.0.2" (after "--with" cmd))
+            (should= "pytest==9.0.3" (after "--with" cmd))
             (should= "not property" (last cmd))
             (should-contain "-k" cmd))))))
   (it "uses the project's own pytest and --locked when asked"

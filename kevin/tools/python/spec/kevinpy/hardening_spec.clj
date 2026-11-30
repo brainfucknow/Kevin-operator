@@ -76,7 +76,7 @@
     (with-repo (fn [_ _] {})
       (fn [_]
         (let [output (with-out-str (should= 0 (cli/main ["tools"])))]
-          (should-contain "pytest: the project's own, else 9.0.2 through uv" output)
+          (should-contain "pytest: the project's own, else 9.0.3 through uv" output)
           (should-contain "coverage.py: the project's own, else 7.18.0 through uv" output)
           (should-contain (if (tools/windows?) "mutmut: unavailable" "mutmut: 3.9.0 through uv") output)))))
   (it "keeps going when a probe exits with an error"

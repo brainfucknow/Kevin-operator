@@ -4,7 +4,7 @@
 
 (def requirements
   "The requirement for each module kevin py imports through uv run."
-  {"pytest" "pytest==9.0.2"
+  {"pytest" "pytest==9.0.3"
    "coverage" "coverage==7.18.0"
    "mutmut" "mutmut==3.9.0"})
 
