@@ -313,6 +313,7 @@
 
 (deftest dotnet-command-lines
   (let [log (str (fs/path *repo* "dotnet.log"))
+        base-sha (str/trim (:out (git "rev-parse" "main")))
         calls (fn [env & args]
                 (let [result (apply kevincs (assoc env "FAKE_DOTNET_LOG" log) args)]
                   (assoc result :calls (dotnet-calls log) :args (last (dotnet-calls log)))))]
@@ -320,7 +321,7 @@
     (is (= ["test" "--filter" "Category=Property"] (:args (calls {} "property"))))
     (is (= [["tool" "list" "--local" "dotnet-stryker" "--format" "json"]
             ["stryker" "--help"]
-            ["stryker" "--reporter" "json" "--reporter" "progress" "--output" "tmp/stryker" "--since:main" "--project" "Bank.csproj"]]
+            ["stryker" "--reporter" "json" "--reporter" "progress" "--output" "tmp/stryker" (str "--since:" base-sha) "--project" "Bank.csproj"]]
            (:calls (calls {} "mutate" "--base" "main" "--" "--project" "Bank.csproj"))))
     (is (= [["tool" "restore"]] (:calls (calls {} "tools"))) "tools never installs, updates or creates a manifest")
     (let [coverage (calls {"FAKE_COVERAGE" (str (fs/path fixtures "coverage" "coverage.cobertura.xml"))
