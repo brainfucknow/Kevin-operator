@@ -137,6 +137,10 @@ jobs:
         run: bb --config kevin/tools/rust/bb.edn spec
       - name: Property tests for kevin-rust
         run: bb --config kevin/tools/rust/bb.edn property
+      - name: Unit specs for kevin-py
+        run: bb --config kevin/tools/python/bb.edn spec
+      - name: Property tests for kevin-py
+        run: bb --config kevin/tools/python/bb.edn property
       - name: Unit specs for kevin-java
         run: bb --config kevin/tools/java/bb.edn spec
       - name: Hardening checks for kevin-java
