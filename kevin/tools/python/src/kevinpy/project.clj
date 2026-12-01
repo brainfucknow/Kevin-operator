@@ -31,7 +31,7 @@
   (let [cwd (canonical (or shell/*dir* "."))
         root (repo-root cwd)
         dir (project-dir cwd root (or (:project opts) cwd))
-        relative (str (fs/relativize root dir))]
+        relative (str/replace (str (fs/relativize root dir)) fs/file-separator "/")]
     (assoc opts :root root :dir dir :prefix (if (str/blank? relative) "" (str relative "/")))))
 
 (defn project-files
