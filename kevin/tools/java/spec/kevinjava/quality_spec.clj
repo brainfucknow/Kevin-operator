@@ -38,7 +38,7 @@
           (with-redefs [runner/validate-project (constantly nil)
                         quality/changed (constantly {file #{1}})
                         quality/tool (constantly "fake-tool")
-                        runner/coverage (constantly 0)
+                        runner/cover-project (constantly 0)
                         runner/cache (constantly "cache")
                         quality/runner-command (constantly "runner")
                         process/shell (fn [& _]

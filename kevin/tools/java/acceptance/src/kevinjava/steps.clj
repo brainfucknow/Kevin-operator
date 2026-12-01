@@ -151,7 +151,7 @@
                                       "no pom.xml" (fs/delete (fs/path (:repo w) "pom.xml"))
                                       "Java older than 17" (configure w {:old_java true})
                                       "no Maven executable" (fs/delete (fs/path (:bin w) "mvn"))
-                                      "a Maven reactor root" (write (fs/path (:repo w) "pom.xml") "<project><modules><module>child</module></modules></project>")) w)]
+                                      "a Maven reactor root" (configure w {:reactor_root true})) w)]
    [#"I run kevin-java with \"(.+)\"(?: in that project)?" java]
    [#"the exit status is (\d+)" (fn [w n] (expect-status w (parse-long n)))]
    [#"the exit status is nonzero" (fn [w] (check (not (zero? (get-in w [:result :exit]))) "expected failure") w)]

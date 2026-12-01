@@ -21,7 +21,7 @@
     (with-redefs [runner/validate-project (constantly nil)
                   quality/changed (constantly {})
                   quality/tool (fn [_] (throw (ex-info "unnecessary tool" {})))
-                  runner/coverage (fn [] (throw (ex-info "unnecessary coverage" {})))]
+                  runner/cover-project (fn [] (throw (ex-info "unnecessary coverage" {})))]
       (binding [*out* (java.io.StringWriter.)]
         (should= 0 (quality/crap {}))
         (should= 0 (quality/mutate {})))))
@@ -44,7 +44,7 @@
                   quality/changed (constantly {"src/main/java/A.java" #{1}})
                   quality/files (constantly ["src/main/java/A.java"])
                   quality/tool (constantly "mutate4java")
-                  runner/coverage (constantly 7)]
+                  runner/cover-project (constantly 7)]
       (should= 7 (quality/mutate {})))
     (let [dir (str (fs/create-temp-dir {:dir (fs/create-dirs "tmp") :prefix "mutation-result"}))]
       (try
@@ -54,7 +54,7 @@
           (with-redefs [runner/validate-project (constantly nil)
                         quality/changed (constantly {"src/main/java/A.java" #{1}})
                         quality/tool (constantly "mutate4java")
-                        runner/coverage (constantly 0)
+                        runner/cover-project (constantly 0)
                         runner/cache (constantly "cache")
                         quality/runner-command (constantly "runner")
                         process/shell (fn [options & _]

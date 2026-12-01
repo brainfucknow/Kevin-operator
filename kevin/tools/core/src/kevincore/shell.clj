@@ -50,9 +50,12 @@
 
 (defn capture
   "Runs a tool with its stdout kept rather than shown and its stderr streamed;
-  returns its exit status and stdout."
-  [command args]
-  (select-keys (launch {:out :string} command args) [:exit :out]))
+  returns its exit status and stdout. Pass `:err :string` to capture stderr
+  as well."
+  ([command args]
+   (select-keys (launch {:out :string} command args) [:exit :out]))
+  ([command args options]
+   (select-keys (launch (assoc options :out :string) command args) [:exit :out :err])))
 
 (defn warn
   "Prints a warning on stderr, prefixed with the tool name."

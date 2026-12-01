@@ -3,11 +3,15 @@
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
             [kevincore.shell :as shell]
+            [kevinjava.maven-model :as maven-model]
             [kevinjava.policy :as policy]))
 
 (def coverage-xml "target/site/jacoco/jacoco.xml")
 (def coverage-exec "target/jacoco.exec")
 (def dependency-plugin "org.apache.maven.plugins:maven-dependency-plugin:3.8.1")
+(def ^:private help-plugin "org.apache.maven.plugins:maven-help-plugin:3.5.1")
+(def ^:private preparation-properties
+  ["-Dmdep.includeScope=test" "-Dmdep.outputFile=target/kevin-java/classpath.txt"])
 (def console-jar "junit-platform-console-standalone-1.10.2.jar")
 (def agent-jar "org.jacoco.agent-0.8.12-runtime.jar")
 (def jacoco-jar "org.jacoco.cli-0.8.12-nodeps.jar")
@@ -20,10 +24,30 @@
   (when-not (shell/available? command)
     (throw (ex-info (str "no " (if (= "mvn" command) "Maven" command) " executable on PATH") {}))))
 
-(defn- validate-layout []
-  (when-not (shell/exists? "pom.xml") (throw (ex-info "no pom.xml in the current directory" {})))
-  (when (re-find #"<(?:\w+:)?modules[\s>]" (slurp (shell/in-dir "pom.xml")))
-    (throw (ex-info "a Maven reactor root is unsupported; run in one module" {}))))
+(defn- maven-args [args]
+  (into ["-B" "-q" (str "-Dmaven.repo.local=" (cache) "/m2")
+         "-DskipTests=true" "-DskipITs=true"] args))
+
+(defn- maven-output [text]
+  (-> (or text "") (str/replace #"\u001b\[[0-9;]*m" "") str/trim))
+
+(defn- check-modules []
+  (let [args (maven-args (into ["-N" (str help-plugin ":evaluate")
+                               "-Dexpression=project.modules" "-DforceStdout"]
+                              preparation-properties))
+        {:keys [exit out err]} (try
+                                 (shell/capture "mvn" args {:err :string})
+                                 (catch Exception e
+                                   (throw (ex-info (str "Maven module check failed: " (ex-message e)) {} e))))
+        output (maven-output out)
+        modules (when (zero? exit) (maven-model/effective-modules output))]
+    (when (nil? modules)
+      (let [details (remove str/blank? [output (maven-output err)])
+            reason (if (zero? exit) "unusable Maven output" (str "Maven exit " exit))]
+        (throw (ex-info (str "Maven module check failed (" reason "): "
+                             (if (seq details) (str/join "\n" details) "empty output")) {}))))
+    (when (seq modules)
+      (throw (ex-info "a Maven reactor root is unsupported; run in one module" {})))))
 
 (defn- validate-java []
   (let [{:keys [exit out]} (shell/capture "java" ["-version"])]
@@ -34,13 +58,14 @@
           (throw (ex-info "Java older than 17 or unrecognized Java version" {})))))))
 
 (defn validate-project []
-  (validate-layout)
+  (when-not (shell/exists? "pom.xml")
+    (throw (ex-info "no pom.xml in the current directory" {})))
   (doseq [command ["java" "mvn"]] (require-command command))
-  (validate-java))
+  (validate-java)
+  (check-modules))
 
 (defn maven [args]
-  (shell/run "mvn" (into ["-B" "-q" (str "-Dmaven.repo.local=" (cache) "/m2")
-                          "-DskipTests=true" "-DskipITs=true"] args)))
+  (shell/run "mvn" (maven-args args)))
 
 (defn- jar-path [jar] (str (fs/path (cache) "lib" jar)))
 
@@ -54,8 +79,8 @@
         (throw (ex-info (str "cannot install " artifact) {}))))))
 
 (defn prepare []
-  (maven ["test-compile" (str dependency-plugin ":build-classpath")
-          "-Dmdep.includeScope=test" "-Dmdep.outputFile=target/kevin-java/classpath.txt"]))
+  (maven (into ["test-compile" (str dependency-plugin ":build-classpath")]
+               preparation-properties)))
 
 (defn classpath []
   (str/join fs/path-separator
@@ -75,8 +100,9 @@
     (do (install-runtime) (junit command false))
     1))
 
-(defn coverage []
-  (validate-project)
+(defn cover-project
+  "Collects coverage after the caller validates the project."
+  []
   (doseq [path [coverage-xml coverage-exec]] (fs/delete-if-exists (shell/in-dir path)))
   (if-not (zero? (prepare))
     1
@@ -94,3 +120,7 @@
             (throw (ex-info "missing new coverage report after dedicated runner" {})))
           (println (str "coverage written to " coverage-xml))
           0)))))
+
+(defn coverage []
+  (validate-project)
+  (cover-project))

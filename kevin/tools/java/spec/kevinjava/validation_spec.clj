@@ -41,7 +41,8 @@
               (should (some #{"-Dexpression=project.modules"} probe))
               (should (some #{"-DforceStdout"} probe))
               (should (some #{"test-compile"} prepare))
-              (doseq [flag ["-Dmaven.repo.local=/cache/m2" "-DskipTests=true" "-DskipITs=true"]]
+              (doseq [flag ["-Dmaven.repo.local=/cache/m2" "-DskipTests=true" "-DskipITs=true"
+                            "-Dmdep.includeScope=test" "-Dmdep.outputFile=target/kevin-java/classpath.txt"]]
                 (should (some #{flag} probe))
                 (should (some #{flag} prepare)))))))))
   (it "refuses effective modules even when the local POM has no modules"
@@ -56,7 +57,7 @@
     (binding [shell/*dir* @project]
       (shell/write-file "pom.xml" "<project/>")
       (doseq [[response cause] [[{:exit 1 :out "<modules/>\n[ERROR] Non-readable POM"} "Non-readable POM"]
-                                [{:exit 1 :out "" :err "Maven could not start"} "Maven could not start"]
+                                [{:exit 1 :out "<modules/>" :err "Maven could not start"} "Maven could not start"]
                                 [{:exit 0 :out "<modules/>trailing text"} "trailing text"]
                                 [{:exit 0 :out "<strings><unexpected/></strings>"} "<unexpected/>"]
                                 [{:exit 0 :out ""} "empty output"]]]
