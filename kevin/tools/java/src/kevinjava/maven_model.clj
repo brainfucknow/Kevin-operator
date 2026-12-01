@@ -1,5 +1,6 @@
 (ns kevinjava.maven-model
   (:require [clojure.data.xml :as xml]
+            [clojure.data.xml.event :as xml-event]
             [clojure.data.xml.tree :as xml-tree]
             [clojure.string :as str]))
 
@@ -16,7 +17,11 @@
                  (vec (xml/event-seq (java.io.StringReader. output) {:support-dtd false}))
                  (catch Exception _ nil))]
     (when (seq events)
-      (xml-tree/event-tree events))))
+      ;; seq-tree returns the root nodes followed by any remaining events.
+      (ffirst (xml-tree/seq-tree xml-event/event-element
+                                xml-event/event-exit?
+                                xml-event/event-node
+                                events)))))
 
 (defn effective-modules
   "Reads the Maven Help Plugin's project.modules result. Returns nil for unusable output."

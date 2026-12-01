@@ -41,6 +41,8 @@ jobs:
           exit 1
       - name: Test kevin
         run: bash test/kevin_test.sh
+      - name: Unit specs for kevin-java
+        run: bb --config kevin/tools/java/bb.edn spec
       - name: Run the CRAP gate on the minimum Babashka
         run: |
           kevin/bin/kevin tool ensure crap4clj
