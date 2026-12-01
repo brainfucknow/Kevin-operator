@@ -213,6 +213,7 @@
   (str "#!/usr/bin/env bash\n"
        "if [ -n \"$FAKE_DOTNET_LOG\" ]; then (IFS=$'\\t'; printf '%s\\n' \"$*\") >> \"$FAKE_DOTNET_LOG\"; fi\n"
        "if [ \"$1 $2\" = \"$FAKE_FAIL_STEP\" ]; then exit 7; fi\n"
+       "if [ \"$1\" = sln ]; then printf '%s\\n' \"$FAKE_SOLUTION_LIST\"; exit ${FAKE_SOLUTION_EXIT:-0}; fi\n"
        "if [ \"$1 $2\" = 'tool list' ]; then\n"
        "  if [ -n \"${FAKE_LIST_JSON+set}\" ]; then printf '%s' \"$FAKE_LIST_JSON\"\n"
        "  else printf '{\"version\":1,\"data\":[{\"packageId\":\"%s\",\"version\":\"1.0.0\",\"commands\":[\"%s\"],\"manifest\":\"%s/dotnet-tools.json\"}]}' \"$4\" \"$4\" \"$(pwd -P)\"; fi\n"
@@ -1124,3 +1125,94 @@
            [{:exit 0 :out "MSBUILD : error MSB1009: Project file does not exist."} false]
            [{:exit 0 :out "[]"} false]]]
     (is (= expected (coverage/test-project? evaluation)) (pr-str evaluation))))
+
+(defn- restore-traces [result]
+  (filterv #(str/starts-with? % "$ dotnet restore ") (:lines result)))
+
+(defn- test-traces [result]
+  (filterv #(str/starts-with? % "$ dotnet test ") (:lines result)))
+
+(defn- coverage-env []
+  {"FAKE_COVERAGE" (str (fs/path fixtures "coverage" "coverage.cobertura.xml"))})
+
+(deftest coverage-uses-sdk-membership-in-all-dotnet-wrappers
+  (doseq [extension ["sln" "slnx"]]
+    (let [suite (str "Suite." extension)]
+      (in-tree {suite ""
+                "Loose.csproj" "<Project/>"
+                ".listed/Listed.vbproj" "<Project/>"
+                "tests/Test.fsproj" xunit-fsproj}
+        #(doseq [language ["csharp" "fsharp" "vbnet"]]
+           (let [result (kevincs (merge (coverage-env)
+                                        {"LANGUAGE" language
+                                         "FAKE_SOLUTION_LIST" (str "Project(s)\n----------\n"
+                                                                  "tests/Test.fsproj\n.listed/Listed.vbproj\n"
+                                                                  "../Shared Projects/Outside.csproj\n ignored.vcxproj")})
+                                 "coverage")]
+             (is (= 0 (:status result)) (:err result))
+             (is (= ["$ dotnet restore ../Shared Projects/Outside.csproj"
+                     "$ dotnet restore .listed/Listed.vbproj"
+                     "$ dotnet restore tests/Test.fsproj"]
+                    (restore-traces result)))
+             (is (some (fn [line] (str/ends-with? line (str "-- dotnet test " suite " --filter Category!=Property")))
+                       (:lines result)))))))))
+
+(deftest coverage-refuses-ambiguous-invalid-empty-and-test-only-solutions
+  (in-tree {"A.sln" "" "B.slnx" "" "Loose.csproj" "<Project/>" "Test.fsproj" xunit-fsproj}
+    #(doseq [[args env diagnostic] [[[] {} #"(?i)multiple solutions"]
+                                   [["missing.slnx"] {} #"missing\.slnx"]
+                                   [["B.slnx"] {"FAKE_SOLUTION_EXIT" "1"} #"B\.slnx"]
+                                   [["--include-test-assemblies" "B.slnx"]
+                                    {"FAKE_SOLUTION_LIST" "No projects found in the solution."} #"no project to measure"]
+                                   [["B.slnx"] {"FAKE_SOLUTION_LIST" "Project(s)\n----------\nTest.fsproj"
+                                                "FAKE_TEST_PROJECTS" "Test.fsproj"} #"only test projects"]]]
+       (let [result (apply kevincs (merge (coverage-env) env) "coverage" args)]
+         (is (= 2 (:status result)) (str args " " (:err result)))
+         (is (re-find diagnostic (:err result)))
+         (is (not-any? (fn [line] (str/includes? line "dotnet-coverage collect")) (:lines result)))))))
+
+(deftest coverage-selects-explicit-projects-and-solutions
+  (doseq [mtp? [false true]]
+    (in-tree (cond-> {"A.sln" "" "B.slnx" "" "Space Dir/C.slnx" ""
+                      "Chosen/Chosen.csproj" "<Project/>" "Loose.csproj" "<Project/>"}
+               mtp? (assoc "global.json" "{\"test\":{\"runner\":\"Microsoft.Testing.Platform\"}}"))
+      #(let [env (merge (coverage-env) {"FAKE_SOLUTION_LIST" "Project(s)\n----------\n../Chosen/Chosen.csproj"})
+             targets (concat [["Chosen/Chosen.csproj"] ["Chosen"] ["Space Dir/C.slnx"] ["Space Dir"]]
+                             (when mtp? [["--project=Chosen/Chosen.csproj"] ["--project" "Chosen"]
+                                         ["--solution" "Space Dir/C.slnx"] ["--solution=Space Dir"]
+                                         ["--project=Space Dir/C.slnx"]]))]
+         (doseq [target targets]
+           (let [result (apply kevincs env "coverage" (concat ["--results-directory" "B.slnx"] target ["--" "A.sln"]))]
+             (is (= 0 (:status result)) (str target " " (:err result)))
+             (is (= ["$ dotnet restore Chosen/Chosen.csproj"] (restore-traces result)) (str target))
+             (is (some (fn [line]
+                         (and (str/includes? line "dotnet-coverage collect")
+                              (str/includes? line (str/join " " target))
+                              (str/ends-with? line "-- A.sln")))
+                       (:lines result)) (str target))))))))
+
+(deftest expecto-fanout-consumes-only-the-target
+  (doseq [mtp? [false true]]
+    (in-tree (cond-> {"Nested/Suite.slnx" ""
+                      "Tests/Expecto.fsproj" (declared "Laws")
+                      "Tests/Trait.fsproj" xunit-fsproj
+                      "Loose.fsproj" (expecto-fsproj "")}
+               mtp? (assoc "global.json" "{\"test\":{\"runner\":\"Microsoft.Testing.Platform\"}}"))
+      #(let [env {"LANGUAGE" "fsharp"
+                  "FAKE_SOLUTION_LIST" "Project(s)\n----------\n../Tests/Expecto.fsproj\n../Tests/Trait.fsproj"}
+             target (if mtp? ["--solution=Nested/Suite.slnx"] ["Nested" ])
+             project-prefix (if mtp? "--project " "")
+             suffix " --results-directory Loose.fsproj -- Nested/Suite.slnx"]
+         (doseq [[command expecto-filter trait-filter] [["test" "FullyQualifiedName!~Laws." "Category!=Property"]
+                                                        ["property" "FullyQualifiedName~Laws." "Category=Property"]]]
+           (let [result (apply kevincs env command (concat ["--results-directory" "Loose.fsproj"]
+                                                          target ["--" "Nested/Suite.slnx"]))]
+             (is (= 0 (:status result)) (:err result))
+             (is (= [(str "$ dotnet test " project-prefix "Tests/Expecto.fsproj --filter " expecto-filter suffix)
+                     (str "$ dotnet test " project-prefix "Tests/Trait.fsproj --filter " trait-filter suffix)]
+                    (test-traces result)))))
+         (let [result (apply kevincs env "test" (if mtp? ["--project" "Tests"] ["Tests/Trait.fsproj"]))]
+           (if mtp?
+             (is (= 2 (:status result)))
+             (do (is (= 0 (:status result)) (:err result))
+                 (is (= 1 (count (test-traces result)))))))))))
