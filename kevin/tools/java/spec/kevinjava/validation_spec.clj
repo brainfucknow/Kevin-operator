@@ -5,13 +5,8 @@
             [kevincore.shell :as shell]
             [kevinjava.runner :as runner]))
 
-(defn- capture-with
-  ([maven-result] (capture-with maven-result "openjdk 21.0.1"))
-  ([maven-result java-version]
-   (fn [command & _]
-     (if (= "mvn" command)
-       maven-result
-       {:exit 0 :out java-version}))))
+(defn- effective-project [body]
+  (str "<project xmlns=\"http://maven.apache.org/POM/4.0.0\">" body "</project>"))
 
 (defn- effective-pom-log [xml]
   (str "[INFO] \nEffective POMs, after inheritance, interpolation, and profiles are applied:\n\n"
@@ -19,6 +14,21 @@
 
 (defn- log-argument [args]
   (second (drop-while #(not= "-l" %) args)))
+
+(defn- capture-with
+  ([maven-result] (capture-with maven-result "openjdk 21.0.1"))
+  ([{:keys [log] :as maven-result} java-version]
+   (fn [command args & _]
+     (if (= "mvn" command)
+       (do
+         (when log (spit (log-argument args) log))
+         (dissoc maven-result :log))
+       {:exit 0 :out java-version}))))
+
+(defn- model-result [body]
+  {:exit 0 :log (effective-pom-log (effective-project body))})
+
+(def ^:private single-module (model-result ""))
 
 (describe "Java project validation"
   (with project (str (fs/create-temp-dir {:dir (fs/create-dirs "tmp") :prefix "validation-spec"})))
@@ -32,7 +42,7 @@
                    "<project><profiles><profile><id>reactor</id><modules><module>child</module></modules></profile></profiles></project>"]]
         (shell/write-file "pom.xml" pom)
         (let [events (atom [])
-              capture (capture-with {:exit 0 :out "\n<modules/>\n"})]
+              capture (capture-with single-module)]
           (with-redefs [shell/available? (constantly true)
                         runner/cache (constantly "/cache")
                         runner/install-runtime (constantly nil)
@@ -50,18 +60,20 @@
                   shared-properties ["-Dmaven.repo.local=/cache/m2" "-DskipTests=true" "-DskipITs=true"
                                      "-Dmdep.includeScope=test"
                                      "-Dmdep.outputFile=target/kevin-java/classpath.txt"]]
-              (should (every? probe ["-N" "-Dexpression=project.modules" "-DforceStdout"]))
+              (should (every? probe ["-N" "org.apache.maven.plugins:maven-help-plugin:3.5.1:effective-pom"]))
+              (should-not (some prepare ["-l" "-X"]))
               (should (prepare "test-compile"))
               (should (every? probe shared-properties))
               (should (every? prepare shared-properties))))))))
   (it "refuses effective modules even when the local POM has no modules"
     (binding [shell/*dir* @project]
       (shell/write-file "pom.xml" "<project/>")
-      (with-redefs [shell/available? (constantly true)
-                    shell/capture (capture-with {:exit 0 :out "<strings>\n  <string>child</string>\n  <string>other</string>\n</strings>"})
-                    shell/run (fn [& _] (throw (ex-info "unexpected preparation or runner" {})))]
-        (should-throw Exception "a Maven reactor root is unsupported; run in one module"
-                      (runner/tests "test")))))
+      (let [model (model-result "<modules><module>child</module><module>other</module></modules>")]
+        (with-redefs [shell/available? (constantly true)
+                      shell/capture (capture-with model)
+                      shell/run (fn [& _] (throw (ex-info "unexpected preparation or runner" {})))]
+          (should-throw Exception "a Maven reactor root is unsupported; run in one module"
+                        (runner/tests "test"))))))
   (it "refuses a reactor activated by the absence of a probe-only property"
     (binding [shell/*dir* @project]
       (shell/write-file "pom.xml"
@@ -74,16 +86,10 @@
                       shell/available? (constantly true)
                       shell/capture
                       (fn [command args & _]
-                        (if (= "mvn" command)
-                          (if-let [log (log-argument args)]
-                            (let [modules (when (= build-properties (set (filter #(str/starts-with? % "-D") args)))
-                                            "<modules><module>child</module></modules>")]
-                              (spit log (effective-pom-log
-                                         (str "<project xmlns=\"http://maven.apache.org/POM/4.0.0\">"
-                                              modules "</project>")))
-                              {:exit 0 :out ""})
-                            {:exit 0 :out "<modules/>"})
-                          {:exit 0 :out "openjdk 21.0.1"}))
+                        (let [properties (set (filter #(str/starts-with? % "-D") args))
+                              modules (when (= build-properties properties)
+                                        "<modules><module>child</module></modules>")]
+                          ((capture-with (model-result modules)) command args)))
                       shell/run (fn [& _] (throw (ex-info "unexpected preparation or runner" {})))]
           (should-throw Exception "a Maven reactor root is unsupported; run in one module"
                         (runner/tests "test"))))))
@@ -92,27 +98,30 @@
       (shell/write-file "pom.xml" "<project/>")
       (shell/write-file ".mvn/maven.config" "--log-file=maven-build.log\n--quiet\n")
       (shell/write-file "maven-build.log" "previous build")
-      (with-redefs [shell/available? (constantly true)
-                    shell/capture
-                    (fn [command args & _]
-                      (if (= "mvn" command)
-                        (do
-                          (if-let [log (log-argument args)]
-                            (when (some #{"-X"} args)
-                              (spit log (effective-pom-log
-                                         "<project xmlns=\"http://maven.apache.org/POM/4.0.0\"/>")))
-                            (shell/write-file "maven-build.log" "<modules/>"))
-                          {:exit 0 :out ""})
-                        {:exit 0 :out "openjdk 21.0.1"}))]
-        (should-not-throw (runner/validate-project))
-        (should= "previous build" (slurp (shell/in-dir "maven-build.log"))))))
+      (let [probe-log (atom nil)]
+        (with-redefs [shell/available? (constantly true)
+                      shell/capture
+                      (fn [command args & _]
+                        (if (= "mvn" command)
+                          (do
+                            (reset! probe-log (log-argument args))
+                            (when (and @probe-log (some #{"-X"} args))
+                              (spit @probe-log (:log single-module)))
+                            {:exit 0 :out ""})
+                          {:exit 0 :out "openjdk 21.0.1"}))]
+          (should-not-throw (runner/validate-project))
+          (should= "previous build" (slurp (shell/in-dir "maven-build.log")))
+          (should-not (fs/exists? (fs/parent @probe-log)))))))
   (it "fails closed with the available cause when Maven cannot supply a list"
     (binding [shell/*dir* @project]
       (shell/write-file "pom.xml" "<project/>")
-      (doseq [[response cause] [[{:exit 1 :out "<modules/>\n[ERROR] Non-readable POM"} "Non-readable POM"]
-                                [{:exit 1 :out "<modules/>" :err "Maven could not start"} "Maven could not start"]
-                                [{:exit 0 :out "<modules/>trailing text"} "trailing text"]
-                                [{:exit 0 :out "<strings><unexpected/></strings>"} "<unexpected/>"]
+      (doseq [[response cause] [[{:exit 1 :log "[ERROR] Non-readable POM"} "Non-readable POM"]
+                                [{:exit 0 :log "[ERROR] Non-readable POM"} "Non-readable POM"]
+                                [{:exit 1 :err "Error: Maven could not start"} "Maven could not start"]
+                                [{:exit 0 :log (effective-pom-log (str (effective-project "") "trailing text"))}
+                                 "invalid effective POM XML"]
+                                [{:exit 0 :log (effective-pom-log (effective-project "<modules><unexpected/></modules>"))}
+                                 "invalid effective POM XML"]
                                 [{:exit 0 :out ""} "empty output"]]]
         (with-redefs [shell/available? (constantly true)
                       shell/capture (capture-with response)
@@ -120,6 +129,22 @@
           (should-throw Exception (re-pattern (str "(?s)Maven module check failed.*"
                                                     (java.util.regex.Pattern/quote cause)))
                         (runner/tests "test"))))))
+  (it "keeps debug output private and removes the probe log on Maven failure"
+    (binding [shell/*dir* @project]
+      (shell/write-file "pom.xml" "<project/>")
+      (let [probe-log (atom nil)]
+        (with-redefs [shell/available? (constantly true)
+                      shell/capture
+                      (fn [command args & _]
+                        (if (= "mvn" command)
+                          (do
+                            (reset! probe-log (log-argument args))
+                            (spit @probe-log "[DEBUG] environment=private\n[ERROR] Non-readable POM\n")
+                            {:exit 1 :err "Picked up JAVA_TOOL_OPTIONS: -Dprivate=value"})
+                          {:exit 0 :out "openjdk 21.0.1"}))]
+          (should-throw Exception #"Maven module check failed \(Maven exit 1\): \[ERROR\] Non-readable POM$"
+                        (runner/validate-project))
+          (should-not (fs/exists? (fs/parent @probe-log)))))))
   (it "names missing prerequisites and rejects old Java runtimes"
     (binding [shell/*dir* @project]
       (shell/write-file "pom.xml" "<project/>")
@@ -135,12 +160,11 @@
     (binding [shell/*dir* @project]
       (shell/write-file "pom.xml" "<project/>")
       (with-redefs [shell/available? (constantly true)
-                    shell/capture (capture-with {:exit 0 :out "<modules/>"} "openjdk version \"17.0.1\"")]
+                    shell/capture (capture-with single-module "openjdk version \"17.0.1\"")]
         (should-not-throw (runner/validate-project)))
       (with-redefs [shell/available? (constantly true)
-                    shell/capture (fn [command args & _]
-                                    {:exit 0 :out (cond
-                                                    (= "mvn" command) "<modules/>"
-                                                    (= ["--version"] args) "openjdk 21.0.1"
-                                                    :else "")})]
+                    shell/capture (fn [command args & options]
+                                    (case command
+                                      "mvn" (apply (capture-with single-module) command args options)
+                                      "java" {:exit 0 :out (if (= ["--version"] args) "openjdk 21.0.1" "")}))]
         (should-not-throw (runner/validate-project))))))

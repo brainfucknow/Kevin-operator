@@ -24,28 +24,41 @@
   (when-not (shell/available? command)
     (throw (ex-info (str "no " (if (= "mvn" command) "Maven" command) " executable on PATH") {}))))
 
-(defn- maven-args [args]
-  (into ["-B" "-q" (str "-Dmaven.repo.local=" (cache) "/m2")
+(defn- maven-args [log-level args]
+  (into ["-B" log-level (str "-Dmaven.repo.local=" (cache) "/m2")
          "-DskipTests=true" "-DskipITs=true"] args))
 
 (defn- maven-output [text]
   (-> (or text "") (str/replace #"\u001b\[[0-9;]*m" "") str/trim))
 
+(defn- probe-modules []
+  (try
+    ;; Debug takes precedence over project quiet mode. Keep it in a private log.
+    (fs/with-temp-dir [scratch {:prefix "kevin-maven-"}]
+      (let [log (str (fs/path scratch "probe.log"))
+            args (maven-args "-X" (into ["-N" "-l" log (str help-plugin ":effective-pom")]
+                                        preparation-properties))
+            result (shell/capture "mvn" args {:err :string})]
+        (assoc result :log (when (fs/exists? log) (slurp log)))))
+    (catch Exception e
+      (throw (ex-info (str "Maven module check failed: " (ex-message e)) {} e)))))
+
+(defn- maven-errors [output]
+  (re-seq #"(?im)^(?:\[(?:ERROR|FATAL)\]|(?:error|fatal):).*" (maven-output output)))
+
 (defn- check-modules []
-  (let [args (maven-args (into ["-N" (str help-plugin ":evaluate")
-                               "-Dexpression=project.modules" "-DforceStdout"]
-                              preparation-properties))
-        {:keys [exit out err]} (try
-                                 (shell/capture "mvn" args {:err :string})
-                                 (catch Exception e
-                                   (throw (ex-info (str "Maven module check failed: " (ex-message e)) {} e))))
-        output (maven-output out)
-        modules (when (zero? exit) (maven-model/effective-modules output))]
+  (let [{:keys [exit out err log]} (probe-modules)
+        pom (when (zero? exit) (maven-model/effective-pom (maven-output log)))
+        modules (when pom (maven-model/effective-modules pom))]
     (when (nil? modules)
-      (let [details (remove str/blank? [output (maven-output err)])
-            reason (if (zero? exit) "unusable Maven output" (str "Maven exit " exit))]
+      (let [reason (if (zero? exit) "unusable Maven output" (str "Maven exit " exit))
+            details (when-not pom (mapcat maven-errors [log out err]))
+            fallback (cond
+                       pom "invalid effective POM XML or module list"
+                       (str/blank? log) "empty output"
+                       :else "effective POM missing from Maven log")]
         (throw (ex-info (str "Maven module check failed (" reason "): "
-                             (if (seq details) (str/join "\n" details) "empty output")) {}))))
+                             (if (seq details) (str/join "\n" (distinct details)) fallback)) {}))))
     (when (seq modules)
       (throw (ex-info "a Maven reactor root is unsupported; run in one module" {})))))
 
@@ -65,7 +78,7 @@
   (check-modules))
 
 (defn maven [args]
-  (shell/run "mvn" (maven-args args)))
+  (shell/run "mvn" (maven-args "-q" args)))
 
 (defn- jar-path [jar] (str (fs/path (cache) "lib" jar)))
 
