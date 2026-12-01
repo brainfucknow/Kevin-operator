@@ -48,6 +48,11 @@
   [opts]
   (or (:base opts) (default-base nil)))
 
+(defn merge-base
+  "The full SHA of the merge base between base and HEAD."
+  [base & {:keys [dir]}]
+  (str/trim (git ["merge-base" base "HEAD"] :dir dir)))
+
 (defn- whole-file-lines [root file]
   (let [count (count (str/split (slurp (str (fs/file root file))) #"\n" -1))]
     (into (sorted-set) (range 1 (inc count)))))
@@ -59,11 +64,11 @@
   restrict which untracked files are read. Paths are repo-relative."
   [{:keys [base dir pathspecs include-untracked?] :or {include-untracked? (constantly true)}}]
   (let [root (repo-root :dir dir)
-        merge-base (str/trim (git ["merge-base" base "HEAD"] :dir dir))
+        base-sha (merge-base base :dir dir)
         committed (changes/changed-lines-from-diff
                    (git (into ["diff" "-U0" "--no-color" "--no-ext-diff"
                                "--src-prefix=a/" "--dst-prefix=b/" "--inter-hunk-context=0"
-                               merge-base "--"] pathspecs) :dir root))
+                               base-sha "--"] pathspecs) :dir root))
         untracked (->> (str/split
                         (git (into ["ls-files" "-z" "--others" "--exclude-standard" "--full-name" "--"] pathspecs) :dir root)
                         #"\x00")
