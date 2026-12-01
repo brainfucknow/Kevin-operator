@@ -114,6 +114,12 @@
         (let [loaded (project/load-project {:project "tests/.."})]
           (should= dir (:dir loaded))
           (should= "" (:prefix loaded))))))
+  (it "renders a nested project's prefix with Git's forward slashes on Windows"
+    (with-repo (fn [_ _] {})
+      (fn [dir]
+        (with-redefs [fs/file-separator "\\"
+                      fs/relativize (fn [_ _] "services\\api")]
+          (should= "services/api/" (:prefix (project/load-project {:project dir})))))))
   (it "leaves symbolic links out of the project files"
     (with-repo (fn [_ _] {})
       (fn [dir]
