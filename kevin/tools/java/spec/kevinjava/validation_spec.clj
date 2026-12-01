@@ -4,11 +4,13 @@
             [kevincore.shell :as shell]
             [kevinjava.runner :as runner]))
 
-(defn- capture-with [maven-result]
-  (fn [command _ & _options]
-    (if (= "mvn" command)
-      maven-result
-      {:exit 0 :out "openjdk 21.0.1"})))
+(defn- capture-with
+  ([maven-result] (capture-with maven-result "openjdk 21.0.1"))
+  ([maven-result java-version]
+   (fn [command & _]
+     (if (= "mvn" command)
+       maven-result
+       {:exit 0 :out java-version}))))
 
 (describe "Java project validation"
   (with project (str (fs/create-temp-dir {:dir (fs/create-dirs "tmp") :prefix "validation-spec"})))
@@ -36,15 +38,14 @@
                                     0)]
             (should= 0 (runner/tests "test"))
             (should= [:probe "mvn" "java"] (mapv first @events))
-            (let [[probe prepare] (map second @events)]
-              (should (some #{"-N"} probe))
-              (should (some #{"-Dexpression=project.modules"} probe))
-              (should (some #{"-DforceStdout"} probe))
-              (should (some #{"test-compile"} prepare))
-              (doseq [flag ["-Dmaven.repo.local=/cache/m2" "-DskipTests=true" "-DskipITs=true"
-                            "-Dmdep.includeScope=test" "-Dmdep.outputFile=target/kevin-java/classpath.txt"]]
-                (should (some #{flag} probe))
-                (should (some #{flag} prepare)))))))))
+            (let [[probe prepare] (map (comp set second) @events)
+                  shared-properties ["-Dmaven.repo.local=/cache/m2" "-DskipTests=true" "-DskipITs=true"
+                                     "-Dmdep.includeScope=test"
+                                     "-Dmdep.outputFile=target/kevin-java/classpath.txt"]]
+              (should (every? probe ["-N" "-Dexpression=project.modules" "-DforceStdout"]))
+              (should (prepare "test-compile"))
+              (should (every? probe shared-properties))
+              (should (every? prepare shared-properties))))))))
   (it "refuses effective modules even when the local POM has no modules"
     (binding [shell/*dir* @project]
       (shell/write-file "pom.xml" "<project/>")
@@ -82,7 +83,7 @@
     (binding [shell/*dir* @project]
       (shell/write-file "pom.xml" "<project/>")
       (with-redefs [shell/available? (constantly true)
-                    shell/capture (capture-with {:exit 0 :out "<modules/>"})]
+                    shell/capture (capture-with {:exit 0 :out "<modules/>"} "openjdk version \"17.0.1\"")]
         (should-not-throw (runner/validate-project)))
       (with-redefs [shell/available? (constantly true)
                     shell/capture (fn [command args & _]

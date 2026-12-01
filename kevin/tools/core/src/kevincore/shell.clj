@@ -49,9 +49,8 @@
   ([command args env] (:exit (launch (if env {:extra-env env} {}) command args))))
 
 (defn capture
-  "Runs a tool with its stdout kept rather than shown and its stderr streamed;
-  returns its exit status and stdout. Pass `:err :string` to capture stderr
-  as well."
+  "Returns the tool's exit status and captured stdout.
+  Stderr streams by default. Pass `:err :string` to capture it."
   ([command args]
    (select-keys (launch {:out :string} command args) [:exit :out]))
   ([command args options]
