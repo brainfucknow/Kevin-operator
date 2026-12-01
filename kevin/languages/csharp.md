@@ -13,7 +13,7 @@ re-implementing their rules in `kevin cs`.
 | Startup tools | `kevin cs tools` | A check that `dotnet`, `node`, and `npx` are on PATH, `dotnet tool restore` (the pinned dotnet-coverage and dotnet-stryker), then `npx --yes jscpd@4 --version`. It installs nothing and writes no tool manifest. |
 | Unit and acceptance tests | `kevin cs test [dotnet test args]` | `dotnet test --filter Category!=Property`. |
 | Property tests | `kevin cs property` | `dotnet test --filter Category=Property`. |
-| Coverage | `kevin cs coverage [--include-test-assemblies] [dotnet test args]` | The pin check for dotnet-coverage (as for Stryker under Language mutation; exit 2 when it refuses), the removal of earlier reports under `tmp/coverage/`, then a walk of the current directory for project files: exit 2, asking you to run from the repository or solution root, when it finds none, or every restored project is a test project without `--include-test-assemblies`. For each project, `dotnet restore <project>`, then `dotnet msbuild <project> -getProperty:IsTestProject -getProperty:IsTestingPlatformApplication -getProperty:AssemblyName`; a project whose restore fails gets a warning naming it, is not evaluated, and does not change the exit status. Then `dotnet dotnet-coverage collect -s tmp/dotnet-coverage.xml -f cobertura -o tmp/coverage/run-<i>/coverage.cobertura.xml -- dotnet test --filter Category!=Property [args]`, the args passed through untouched. The settings keep sources under the current directory outside `obj/`, and by default leave out each test project's assembly (`<AssemblyName>.dll` or `.exe`), so production sources beside or below a test project stay in the report. The same for VSTest and Microsoft.Testing.Platform test projects. A run status other than 0 or 8 (MTP: zero tests ran) is exit 1. |
+| Coverage | `kevin cs coverage [--include-test-assemblies] [dotnet test args]` | Check the dotnet-coverage pin, select projects, and replace earlier reports under `tmp/coverage/`. Restore and evaluate each selected project with MSBuild. Warn if a restore fails and skip that evaluation. Collect a Cobertura report per run in `tmp/coverage/run-<i>/`. Exit 2 for an empty selection or a test-only selection without the opt-in. Exit 1 for a test run status other than 0 or 8 (MTP: zero tests ran). |
 | CRAP | `kevin cs crap [--all] [--base REF] [--no-executable-code PATH ...]` | CRAP per method from the Cobertura files: `comp² × (1 − line coverage)³ + comp`, using dotnet-coverage's own per-method complexity. Lists changed methods, or all with `--all`. Exit 1 when any is over 10; exit 2 for unmeasured source files. |
 | DRY | `kevin cs dry [--all] [--base REF] [--min-tokens N]` | `npx jscpd@4 --format csharp` with a JSON report under `tmp/jscpd/`, then the clones that touch a changed line. Exit 1 when any. |
 | Language mutation | `kevin cs mutate [--base REF] [--all] [-- stryker args]` | First `dotnet tool list --local dotnet-stryker --format json`: exit 2 unless it names a pin in a committed `dotnet-tools.json` or `.config/dotnet-tools.json` at the repository root. Then `dotnet stryker --help`: exit 2 when it fails (run `kevin cs tools`). Then run `dotnet stryker --since:<sha>` with the full SHA from `git merge-base <base> HEAD`. Write the JSON report under `tmp/stryker/` and list every `Survived` or `NoCoverage` mutant. Exit 1 when any; exit 2 when Stryker fails without a report. `--all` drops `--since`. |
@@ -41,6 +41,24 @@ its last coverable line changed.
 Mutation must be differential: use `kevin cs mutate` without `--all`, so Stryker
 mutates only files changed since the base branch.
 
+## .NET project selection
+
+Coverage for C#, F#, and VB.NET uses the target passed to `dotnet test`. Pass
+a project, solution, or directory as a positional path. With native
+Microsoft.Testing.Platform, you can also use `--project PATH` or
+`--solution PATH`. Use `--solution` to select the solution in a directory that
+also contains a loose project.
+
+With no target, Kevin uses the only `.sln` or `.slnx` in the current
+directory. If there are multiple solutions, specify one. If there are none,
+Kevin walks the current directory and skips hidden directories, `bin`, `obj`,
+`tmp`, and `node_modules`.
+
+Kevin uses `dotnet sln list` for solution membership. It restores and
+evaluates listed projects even when they are outside the current directory.
+Coverage reports include only sources under the current directory, excluding
+`obj` and, by default, test assemblies.
+
 ## Coverage completeness
 
 CRAP lists every in-scope existing source file without usable method data in
@@ -56,7 +74,7 @@ a measured method or its score.
 Use `coverage --include-test-assemblies [dotnet test args]` to measure test
 helpers and test methods as well as production code; CRAP can then score their
 assertions. Put the flag before an optional `--`. This also permits a test-only
-root that contains a project; an empty root still fails. Sources under `obj/`
+selection that contains a project. An empty selection still fails. Sources under `obj/`
 remain excluded. The default still excludes test assemblies. Including them
 cannot measure a project the run never loads.
 

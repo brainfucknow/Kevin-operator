@@ -13,7 +13,7 @@ no coverage package, on VSTest or Microsoft.Testing.Platform.
 | `tools` | Check prerequisites, `dotnet tool restore` (it installs nothing), and prepare jscpd. |
 | `test [dotnet test args]` | `dotnet test --filter Category!=Property`; with Expecto, one run per test project (below). |
 | `property [dotnet test args]` | `dotnet test --filter Category=Property`. Mark FsCheck/xUnit properties with `[<Trait("Category", "Property")>]`. With Expecto, one run per test project (below). |
-| `coverage [--include-test-assemblies] [dotnet test args]` | The C# `coverage` (see [C#](csharp.md)): each run of `test` under `dotnet dotnet-coverage collect`, each walked project restored and evaluated, a fresh Cobertura report per run in `tmp/coverage/`, test assemblies excluded by default; `--include-test-assemblies` includes helpers/test methods and permits test-only roots. Exit 2 for an empty root. |
+| `coverage [--include-test-assemblies] [dotnet test args]` | The C# `coverage` (see [C#](csharp.md)): each run of `test` under `dotnet dotnet-coverage collect`, each selected project restored and evaluated, a fresh Cobertura report per run in `tmp/coverage/`, test assemblies excluded by default; `--include-test-assemblies` includes helpers/test methods and permits test-only roots. Exit 2 for an empty selection. |
 | `crap [--all] [--base REF] [--report DIR] [--no-executable-code PATH ...]` | Compiled `.fs` methods using dotnet-coverage's complexity, line coverage and coverable source span. CRAP = complexity² × (1 − coverage)³ + complexity; fail above 10. Missing or unusable method data is an input error. |
 | `dry [--all] [--base REF] [--min-tokens N] [--report-only]` | `jscpd@4 --format fsharp`; report clones touching changed `.fs` lines in `tmp/jscpd/`. `--report-only` reuses the last report; new runs discard it first. |
 | `mutate` | Unsupported: exit 2. Stryker.NET supports C#; there is no F# mutation or scan/count mode. |
@@ -30,7 +30,9 @@ may keep the old `<SwarmForgePropertyTestList>` element.
 let laws = testList "Laws" [ testProperty "reverse twice" <| fun (xs: int list) -> List.rev (List.rev xs) = xs ]
 ```
 
-Once any Expecto test project exists, kevin-fs runs one `dotnet test` per test project:
+Expecto discovery follows the [shared .NET project selection rules](csharp.md#net-project-selection).
+If the selection includes an Expecto project, Kevin runs `dotnet test` once
+per selected test project:
 
 | Project | `test`, `coverage` | `property` |
 |---|---|---|
@@ -39,7 +41,7 @@ Once any Expecto test project exists, kevin-fs runs one `dotnet test` per test p
 
 `FullyQualifiedName~` matches `NAME.` anywhere in a test name; pick a name no
 unit-test list shares. Write `Laws&amp;Properties` for `Laws&Properties`. A
-missing or blank declaration is exit 2 before `dotnet` runs. A run that prints
+missing or blank declaration is exit 2 before tests run. A run that prints
 "No test matches the given testcase filter" found no test in the declared list;
 kevin-fs keeps dotnet's exit status.
 
