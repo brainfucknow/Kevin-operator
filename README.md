@@ -84,7 +84,7 @@ Mistral Vibe, `$swarm` in Codex, or `/swarm` in Copilot. In Vibe run
 `kevin version` prints the runtime version, and a runtime older than the
 project's `Minimum Kevin version:` is refused. The [runtime
 guide](kevin/README.md) lists the commands, including `kevin cs`, `kevin fs`,
-`kevin vb`, `kevin js`, `kevin rb`, `kevin java`, `kevin cpp` and `kevin mistral`.
+`kevin vb`, `kevin js`, `kevin rb`, `kevin java`, `kevin cpp`, `kevin py` and `kevin mistral`.
 
 ### A project with a committed install
 
@@ -246,6 +246,7 @@ to the affected targets, and property checks remain separate and role-owned.
 | Mojo wrapper CLI smoke | [test/kevin_mojo_test.sh](test/kevin_mojo_test.sh) | Suite discovery, CLI arguments, and exit status with a fake SDK | `bash test/kevin_mojo_test.sh` | CI |
 | Mojo wrapper unit specs | [kevin/tools/mojo/spec/](kevin/tools/mojo/spec/) | CLI options, coverage results, and empty DRY reports with fixtures | See the standalone command below. | Local |
 | Rust wrapper unit specs | [kevin/tools/rust/spec/](kevin/tools/rust/spec/) | Cargo runner options and wrapper report handling | `bb --config kevin/tools/rust/bb.edn spec` | CI |
+| Python wrapper unit specs | [kevin/tools/python/spec/](kevin/tools/python/spec/) | Options, pytest selection and exit status, scope, and report handling with a fake uv | `bb --config kevin/tools/python/bb.edn spec` | CI |
 | Mistral Workflows | [kevin/workflows/tests/](kevin/workflows/tests/) | Pipeline stages, retries, and workspaces with fake workflow activities. Requires uv and Python 3.12 or newer. | `(cd kevin/workflows && uv run --frozen pytest)` | CI |
 
 Run the standalone Mojo unit specs with the Kevin Speclj configuration.
@@ -285,6 +286,7 @@ Run these separately from unit tests and coverage. CI runs every row.
 | Java | [kevin/tools/java/property/](kevin/tools/java/property/) | Java policy and acceptance runner invariants | `bb --config kevin/tools/java/bb.edn property` |
 | C/C++ | [kevin/tools/cpp/property/](kevin/tools/cpp/property/) | C/C++ wrapper report and scoring invariants | `bb --config kevin/tools/cpp/bb.edn property` |
 | Rust | [kevin/tools/rust/property/](kevin/tools/rust/property/) | Rust test selection, reports, and artifact policy | `bb --config kevin/tools/rust/bb.edn property` |
+| Python | [kevin/tools/python/property/](kevin/tools/python/property/) | pytest marker selection and coverage measures | `bb --config kevin/tools/python/bb.edn property` |
 
 ### Local .NET coverage
 
