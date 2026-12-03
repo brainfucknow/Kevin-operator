@@ -14,6 +14,7 @@
             [kevincore.stryker :as stryker]
             [kevincs.cobertura :as cob]
             [kevincs.coverage :as coverage]
+            [kevincs.discovery :as discovery]
             [kevincs.measurement :as measurement]
             [kevincs.project :as project]))
 
@@ -79,33 +80,14 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
   (require-tool-run "dotnet" ["tool" "restore"])
   (shell/run "npx" ["--yes" "jscpd@4" "--version"]))
 
-(def ^:private skipped-dir-names #{"bin" "obj" "tmp" "node_modules"})
-(def ^:private project-extensions #{"fsproj" "csproj" "vbproj"})
 (def ^:private property-list-element project/property-list-element)
-
-(defn- skipped-dir? [path]
-  (let [name (fs/file-name path)]
-    (or (contains? skipped-dir-names name) (str/starts-with? name "."))))
-
-(defn- project-paths
-  "Project files under `dir`, outside build output, scratch and hidden directories."
-  [dir]
-  (mapcat (fn [path]
-            (cond
-              (fs/directory? path {:nofollow-links true}) (when-not (skipped-dir? path) (project-paths path))
-              (contains? project-extensions (fs/extension path)) [path]))
-          (fs/list-dir dir)))
 
 (defn- read-test-project
   "The test project at `path`, or nil when it is not one."
   [root path]
-  (when-let [project (project/test-project (slurp (str path)) (= "fsproj" (fs/extension path)))]
-    (assoc project :path (str (fs/relativize root path)))))
-
-(defn- test-projects [root]
-  (->> (project-paths root)
-       (keep (partial read-test-project root))
-       (sort-by :path)))
+  (let [file (.resolve root path)]
+    (when-let [project (project/test-project (slurp (str file)) (= "fsproj" (str/lower-case (fs/extension path))))]
+      (assoc project :path path))))
 
 (defn- require-property-lists [projects]
   (when-let [undeclared (seq (filter #(and (:expecto? %) (nil? (:property-list %))) projects))]
@@ -128,28 +110,32 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
     (category-filter property?)))
 
 (defn- test-runs
-  "The `dotnet test` arguments of each run: one per test project once the tree
-  holds an Expecto test project, since Expecto has no traits; else one run
-  selecting by the Category trait."
-  [property?]
-  (let [projects (when (:expecto? *language*)
-                   (test-projects (fs/normalize (fs/absolutize (shell/in-dir ".")))))]
-    (if (some :expecto? projects)
-      (do (require-property-lists projects)
-          (mapv (fn [project] ["test" (:path project) "--filter" (project-filter project property?)]) projects))
-      [["test" "--filter" (category-filter property?)]])))
+  "Builds complete dotnet test argument lists from the selected projects."
+  [root {:keys [projects mtp? whole-run-only? prefix args remaining]} property?]
+  (let [tests (when (and (:expecto? *language*) (not whole-run-only?))
+                (keep (partial read-test-project root) projects))]
+    (if (some :expecto? tests)
+      (do (require-property-lists tests)
+          (mapv (fn [test]
+                  (into (into ["test"] (discovery/project-target mtp? (:path test)))
+                        (concat ["--filter" (project-filter test property?)] remaining)))
+                tests))
+      [(into (into ["test"] prefix) (concat ["--filter" (category-filter property?)] args))])))
 
-(defn- run-tests
-  "Runs every run with `args`; the first failing status in run order, else 0."
-  [runs args]
-  (let [statuses (mapv #(shell/run "dotnet" (into % args)) runs)]
+(defn- invocation-root []
+  (fs/real-path (shell/in-dir ".")))
+
+(defn- run-tests [args property?]
+  (let [root (when (:expecto? *language*) (invocation-root))
+        selection (if root (discovery/select-projects root args) {:args args})
+        statuses (mapv #(shell/run "dotnet" %) (test-runs root selection property?))]
     (or (first (remove zero? statuses)) outcome/exit-ok)))
 
 (defn- cmd-test [{:keys [args]}]
-  (run-tests (test-runs false) args))
+  (run-tests args false))
 
 (defn- cmd-property [{:keys [args]}]
-  (run-tests (test-runs true) args))
+  (run-tests args true))
 
 (defn- require-pinned-tool [tool]
   (dotnet/require-pinned-tool tool (:name *language*)))
@@ -158,11 +144,6 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
   (fs/create-dirs (shell/in-dir coverage-dir))
   (doseq [stale (cob/find-cobertura-files (shell/in-dir coverage-dir))]
     (fs/delete-tree (fs/parent stale))))
-
-(defn- walked-projects
-  "The projects under `root`, as sorted paths relative to it."
-  [root]
-  (sort (map #(str (fs/relativize root %)) (project-paths root))))
 
 (defn- nothing-to-measure [root]
   (outcome/usage-error (str "no project to measure under " root ": it holds no project, or only test projects; run "
@@ -185,22 +166,20 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
 
 (defn- measured-test-assemblies
   "Test assemblies to exclude; rejects roots with no collectible project under the selected mode."
-  [root include-test-assemblies?]
-  (let [projects (walked-projects root)
-        evaluated (evaluations projects)]
+  [root projects include-test-assemblies?]
+  (let [evaluated (evaluations projects)]
     (when (or (empty? projects) (and (not include-test-assemblies?) (seq evaluated) (every? coverage/test-project? evaluated)))
       (throw (nothing-to-measure root)))
     (when-not include-test-assemblies? (keep coverage/test-assembly evaluated))))
 
 (defn- collect-run
   "Runs one `dotnet` run under dotnet-coverage into tmp/coverage/run-<i>/; returns its status."
-  [i run args]
+  [i run]
   (let [dir (fs/path coverage-dir (str "run-" i))]
     (fs/create-dirs (shell/in-dir dir))
     (shell/run "dotnet" (-> ["dotnet-coverage" "collect" "-s" coverage-settings "-f" "cobertura"
                              "-o" (str (fs/path dir "coverage.cobertura.xml")) "--" "dotnet"]
-                            (into run)
-                            (into args)))))
+                            (into run)))))
 
 (defn- report-coverage-files []
   (let [files (cob/find-cobertura-files (shell/in-dir coverage-dir))]
@@ -222,11 +201,14 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
 
 (defn- cmd-coverage [{:keys [args opts]}]
   (require-pinned-tool pin/dotnet-coverage)
-  (let [runs (test-runs false)
-        root (str (fs/real-path (shell/in-dir ".")))]
+  (let [root (invocation-root)
+        selection (discovery/select-projects root (coverage-args args))
+        runs (test-runs root selection false)]
     (remove-stale-coverage)
-    (shell/write-file coverage-settings (coverage/settings-xml root (measured-test-assemblies root (:include-test-assemblies opts))))
-    (let [statuses (doall (map-indexed (fn [i run] (collect-run (inc i) run (coverage-args args))) runs))]
+    (shell/write-file coverage-settings
+                      (coverage/settings-xml (str root)
+                                             (measured-test-assemblies root (:projects selection) (:include-test-assemblies opts))))
+    (let [statuses (doall (map-indexed (fn [i run] (collect-run (inc i) run)) runs))]
       (if (every? coverage/run-passed? statuses)
         (report-coverage-files)
         outcome/exit-findings))))

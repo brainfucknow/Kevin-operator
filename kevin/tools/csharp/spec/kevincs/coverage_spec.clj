@@ -15,14 +15,14 @@
                     "FAKE_DOTNET_LOG" log
                     "FAKE_COVERAGE" (str (fs/path support/fixtures "coverage" "coverage.cobertura.xml"))}]
            (should= 2 (:status (#'support/kevincs env "coverage")))
-           (let [{:keys [status]} (#'support/kevincs env "coverage" "--include-test-assemblies" "App.sln" "--no-build")
+           (let [{:keys [status]} (#'support/kevincs env "coverage" "--include-test-assemblies" "Unit.csproj" "--no-build")
                  settings (slurp (str (fs/path support/*repo* "tmp/dotnet-coverage.xml")))
                  calls (#'support/dotnet-calls log)]
              (should= 0 status)
              (should-not-contain "ModulePaths" settings)
              (should-contain "<Sources>" settings)
              (should-contain "obj" settings)
-             (should= ["App.sln" "--no-build"] (take-last 2 (last calls)))
+             (should= ["Unit.csproj" "--no-build"] (take-last 2 (last calls)))
              (should-not (some (fn [arg] (= "--include-test-assemblies" arg)) (mapcat identity calls)))))))
 
     (it "keeps an empty root an input error even when test assemblies are included"

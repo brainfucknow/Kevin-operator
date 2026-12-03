@@ -35,7 +35,7 @@
 
 (def adapters
   "The namespaces that may touch processes, files, git, or the console."
-  '#{kevincore.shell kevincore.git kevincore.dotnet kevinjs.cli kevincs.cli kevincs.cobertura kevinfs.cli kevinvb.cli kevinrb.cli
+  '#{kevincore.shell kevincore.git kevincore.dotnet kevinjs.cli kevincs.cli kevincs.discovery kevincs.cobertura kevinfs.cli kevinvb.cli kevinrb.cli
      kevincpp.cli kevinrust.cli kevinrust.analysis kevinrust.artifacts kevinrust.mutation kevinrust.project
      kevinrust.snapshot kevinrust.testing kevinrust.tools})
 

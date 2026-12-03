@@ -213,6 +213,7 @@
   (str "#!/usr/bin/env bash\n"
        "if [ -n \"$FAKE_DOTNET_LOG\" ]; then (IFS=$'\\t'; printf '%s\\n' \"$*\") >> \"$FAKE_DOTNET_LOG\"; fi\n"
        "if [ \"$1 $2\" = \"$FAKE_FAIL_STEP\" ]; then exit 7; fi\n"
+       "if [ \"$1\" = sln ]; then printf '%s\\n' \"$FAKE_SOLUTION_LIST\"; exit ${FAKE_SOLUTION_EXIT:-0}; fi\n"
        "if [ \"$1 $2\" = 'tool list' ]; then\n"
        "  if [ -n \"${FAKE_LIST_JSON+set}\" ]; then printf '%s' \"$FAKE_LIST_JSON\"\n"
        "  else printf '{\"version\":1,\"data\":[{\"packageId\":\"%s\",\"version\":\"1.0.0\",\"commands\":[\"%s\"],\"manifest\":\"%s/dotnet-tools.json\"}]}' \"$4\" \"$4\" \"$(pwd -P)\"; fi\n"
@@ -324,12 +325,15 @@
             ["stryker" "--reporter" "json" "--reporter" "progress" "--output" "tmp/stryker" (str "--since:" base-sha) "--project" "Bank.csproj"]]
            (:calls (calls {} "mutate" "--base" "main" "--" "--project" "Bank.csproj"))))
     (is (= [["tool" "restore"]] (:calls (calls {} "tools"))) "tools never installs, updates or creates a manifest")
-    (let [coverage (calls {"FAKE_COVERAGE" (str (fs/path fixtures "coverage" "coverage.cobertura.xml"))
+    (spit (str (fs/path *repo* "App.sln")) "")
+    (let [coverage (calls {"FAKE_SOLUTION_LIST" "Project(s)\n----------\nBank/Bank.csproj"
+                           "FAKE_COVERAGE" (str (fs/path fixtures "coverage" "coverage.cobertura.xml"))
                            "FAKE_BARE_RESTORE_EXIT" "1"}
                           "coverage" "App.sln" "--no-build")]
       (is (= 0 (:status coverage)) (:err coverage))
       (is (= [["tool" "list" "--local" "dotnet-coverage" "--format" "json"]
               ["dotnet-coverage" "--version"]
+              ["sln" "App.sln" "list"]
               ["restore" "Bank/Bank.csproj"]
               ["msbuild" "Bank/Bank.csproj" "-getProperty:IsTestProject" "-getProperty:IsTestingPlatformApplication"
                "-getProperty:AssemblyName"]
@@ -748,7 +752,9 @@
   "Calls `f` with *repo* bound to a fresh git repository holding `files` (path -> text)
   and a committed root tool manifest."
   [files f]
-  (let [dir (str (fs/real-path (fs/create-temp-dir {:prefix "kevinfs-tree"})))]
+  (let [workspace (fs/real-path (fs/create-temp-dir {:prefix "kevinfs-tree"}))
+        dir (str (fs/path workspace "repo"))]
+    (fs/create-dirs dir)
     (try
       (doseq [[path text] (assoc files "dotnet-tools.json" stryker-manifest)]
         (fs/create-dirs (fs/parent (fs/path dir path)))
@@ -760,7 +766,7 @@
         (git "add" ".")
         (git "commit" "--quiet" "-m" "tree")
         (f))
-      (finally (fs/delete-tree dir)))))
+      (finally (fs/delete-tree workspace)))))
 
 (defn- dotnet-lines [lines]
   (filterv #(str/starts-with? % "$ dotnet") lines))
@@ -1093,7 +1099,7 @@
     (in-tree files
       #(let [stale (stale-report)
              {:keys [status lines err]} (kevincs (assoc env "FAKE_COVERAGE" (str (fs/path fixtures "coverage" "coverage.cobertura.xml")))
-                                              "coverage" "../App.sln")]
+                                              "coverage")]
          (is (= 2 status) case-name)
          (is (str/includes? err (str "no project to measure under " *repo*)) case-name)
          (is (str/includes? err "run kevin-cs coverage from the repository or solution root") case-name)
