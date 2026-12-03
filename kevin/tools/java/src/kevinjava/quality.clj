@@ -82,7 +82,7 @@
     (if (empty? selected)
       (do (println "no production Java files require mutation") 0)
       (let [command (tool "mutate4java")
-            coverage (runner/coverage)]
+            coverage (runner/cover-project)]
         (if-not (zero? coverage)
           coverage
           (reduce max 0 (map #(mutate-file command %) selected)))))))

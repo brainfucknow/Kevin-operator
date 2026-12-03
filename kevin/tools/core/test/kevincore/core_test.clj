@@ -147,6 +147,12 @@
   (is (thrown-with-msg? Exception #"no-such-command-xyz"
                         (with-out-str (shell/capture "no-such-command-xyz" [])))))
 
+(deftest capture-can-keep-stderr-separate-from-stdout
+  (with-out-str
+    (is (= {:exit 3 :out "result\n" :err "diagnostic\n"}
+           (shell/capture "bash" ["-c" "echo result; echo diagnostic >&2; exit 3"]
+                          {:err :string})))))
+
 (deftest warnings-go-to-stderr
   (let [err (java.io.StringWriter.)
         out (with-out-str (binding [*err* err] (shell/warn "kevin-x" "look here")))]

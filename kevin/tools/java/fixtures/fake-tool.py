@@ -18,6 +18,9 @@ if name == 'mvn':
     if '-version' in args: print('Apache Maven fixture'); finish()
     if not any(a in args for a in ['-DskipTests=true','-Dmaven.test.skip=true']):
         print('Maven test execution was not disabled',file=sys.stderr); finish(9)
+    if '-Dexpression=project.modules' in args:
+        print('<strings><string>child</string></strings>' if s.get('reactor_root') else '<modules/>')
+        finish()
     if 'test-compile' in args:
         if s.get('compile_failure'): print('compilation failed'); finish(1)
         write('target/kevin-java/classpath.txt','')
