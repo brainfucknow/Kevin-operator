@@ -10,9 +10,16 @@
 (def ^:private skipped-dir-names #{"bin" "obj" "tmp" "node_modules"})
 (def ^:private project-extensions #{"csproj" "fsproj" "vbproj"})
 (def ^:private solution-extensions #{"sln" "slnx"})
+(def ^:private assembly-extensions #{"dll" "exe"})
 
 (defn- extension [path]
   (str/lower-case (or (fs/extension path) "")))
+
+(defn- solution-filter? [path]
+  (= "slnf" (extension path)))
+
+(defn- solution-target? [path]
+  (or (solution-extensions (extension path)) (solution-filter? path)))
 
 (defn- skipped-dir? [path]
   (let [name (fs/file-name path)]
@@ -27,28 +34,20 @@
               (project-extensions (fs/extension path)) [path]))
           (fs/list-dir dir)))
 
-(def ^:private json-comment #"//[^\r\n]*|(?s:/\*.*?\*/)")
-
-(def ^:private jsonc-tokens
-  (re-pattern (str #"\"(?:[^\"\\]|\\.)*\"" "|" json-comment
-                   "|,(?=(?:\\s++|" json-comment ")*+[}\\]])")))
-
-(defn- without-trailing-commas [contents]
-  ;; Babashka 1.12.216 supports JSON comments but ignores the trailing-comma option.
-  (str/replace contents jsonc-tokens #(if (= "," %) "" %)))
+(defn- read-global-json [config]
+  (try
+    (binding [factory/*json-factory* (factory/make-json-factory {:allow-comments true})]
+      (json/parse-string (str/replace-first (slurp (str config)) #"^\uFEFF" "")))
+    (catch Exception e
+      (throw (outcome/usage-error (str "could not read " config ": " (ex-message e)))))))
 
 (defn- native-mtp? [root]
   (when-let [config (->> (iterate fs/parent root)
                          (take-while some?)
                          (map #(fs/path % "global.json"))
                          (some #(when (fs/regular-file? %) %)))]
-    (= "Microsoft.Testing.Platform"
-       (get-in (try
-                 (binding [factory/*json-factory*
-                           (factory/make-json-factory {:allow-comments true})]
-                   (json/parse-string (without-trailing-commas (slurp (str config)))))
-                 (catch Exception _ nil))
-               ["test" "runner"]))))
+    (.equalsIgnoreCase "Microsoft.Testing.Platform"
+                       (get-in (read-global-json config) ["test" "runner"]))))
 
 (def ^:private value-options
   #{"-s" "--settings" "-e" "--environment" "--filter" "--test-adapter-path"
@@ -56,7 +55,7 @@
     "--results-directory" "--collect" "--blame-crash-dump-type" "--blame-hang-dump-type"
     "--blame-hang-timeout" "-c" "--configuration" "-f" "--framework" "-v" "-verbosity"
     "--verbosity" "-r" "--runtime" "-a" "--arch" "--os" "-p" "--property"
-    "--test-modules" "--root-directory" "--results-directory-layout" "--config-file"
+    "--root-directory" "--results-directory-layout" "--config-file"
     "--diagnostic-output-directory" "--max-parallel-test-modules" "--minimum-expected-tests"
     "--report-trx-filename" "--coverage-output" "--coverage-output-format" "--coverage-settings"})
 
@@ -66,79 +65,101 @@
 (defn- msbuild-slash-switch? [arg]
   (boolean (re-find #"(?i)^/(?:[\w-]+[:=]|(?:m|maxcpucount|nologo|nr|nodereuse|bl|binarylogger|restore|noconsolelogger|norc|noautoresponse)$)" arg)))
 
-(defn- test-arguments
-  "Keeps non-target arguments in order, including the separator and its tail."
-  [mtp? args]
-  (loop [[arg & more] args target nil remaining []]
+(def ^:private named-targets #{"--project" "--solution" "--test-modules"})
+
+(defn- named-target [mtp? option path]
+  (when-not mtp?
+    (throw (outcome/usage-error (str option " requires native Microsoft.Testing.Platform; use a positional path with VSTest"))))
+  (when (or (str/blank? path) (str/starts-with? path "-"))
+    (throw (outcome/usage-error (str option " requires a target " (if (= "--test-modules" option) "expression" "path")))))
+  {:option option :path path})
+
+(defn- positional-target? [root mtp? arg]
+  (and (not (str/starts-with? arg "-"))
+       (not (msbuild-slash-switch? arg))
+       (or (not mtp?)
+           (let [ext (extension arg)]
+             (or (project-extensions ext) (solution-target? arg) (assembly-extensions ext)
+                 (fs/directory? (fs/path root arg)))))))
+
+(defn- take-option-value? [option inline-value next-arg]
+  (and (nil? inline-value) (value-options option) next-arg (not= "--" next-arg)))
+
+(defn- read-test-argument [root mtp? [arg & more]]
+  (let [[option value] (str/split arg #"[=:]" 2)
+        next-arg (first more)]
     (cond
-      (or (nil? arg) (= "--" arg))
-      {:target target :remaining (if arg (into (conj remaining arg) more) remaining)}
+      (named-targets option)
+      {:target (named-target mtp? option (or value next-arg))
+       :tail (if value more (rest more))}
 
-      :else
-      (let [[option value] (str/split arg #"[=:]" 2)]
-        (cond
-          (#{"--project" "--solution"} option)
-          (do
-            (when-not mtp?
-              (throw (outcome/usage-error (str option " requires native Microsoft.Testing.Platform; use a positional path with VSTest"))))
-            (when target (throw (duplicate-target)))
-            (let [path (or value (first more))]
-              (when (or (str/blank? path) (str/starts-with? path "-"))
-                (throw (outcome/usage-error (str option " requires a target path"))))
-              (recur (if value more (rest more))
-                     {:option option :path path :tokens (if value [arg] [arg path])}
-                     remaining)))
+      (take-option-value? option value next-arg)
+      {:forward [arg next-arg] :tail (rest more)}
 
-          (and (nil? value) (value-options option) (seq more) (not= "--" (first more)))
-          (recur (rest more) target (conj remaining arg (first more)))
+      (positional-target? root mtp? arg)
+      {:target {:path arg} :tail more}
 
-          (or (str/starts-with? arg "-") (msbuild-slash-switch? arg))
-          (recur more target (conj remaining arg))
+      :else {:forward [arg] :tail more})))
 
-          :else
-          (do
-            (when target (throw (duplicate-target)))
-            (recur more {:path arg :tokens [arg]} remaining)))))))
+(defn- combine-targets [mtp? current new]
+  (cond
+    (nil? new) current
+    (nil? current) new
+    (and (not mtp?) (every? #(assembly-extensions (extension (:path %))) [current new])) current
+    :else (throw (duplicate-target))))
+
+(defn- test-arguments [root mtp? original]
+  (loop [args original target nil remaining []]
+    (if (or (empty? args) (= "--" (first args)))
+      {:target target :remaining (into remaining args)}
+      (let [{next-target :target :keys [forward tail]} (read-test-argument root mtp? args)]
+        (recur tail (combine-targets mtp? target next-target) (into remaining forward))))))
 
 (defn- solution-files [files]
   (filter #(solution-extensions (extension %)) files))
+
+(defn- matching-solution [dir mtp? solution project]
+  (let [solution-name (fs/strip-ext (fs/file-name solution))
+        project-name (fs/strip-ext (fs/file-name project))]
+    (if (if mtp? (= solution-name project-name) (.equalsIgnoreCase ^String solution-name project-name))
+      solution
+      (throw (outcome/usage-error (str dir ": ambiguous project or solution; specify the file"))))))
+
+(defn- choose-project [dir projects]
+  (let [[generic & others] (filter #(= "proj" (extension %)) projects)]
+    (if (and (= 2 (count projects)) generic (empty? others))
+      generic
+      (throw (outcome/usage-error (str dir ": multiple projects; specify the project file"))))))
+
+(defn- choose-directory-target [dir mtp? [solution & other-solutions] [project & other-projects :as projects]]
+  (cond
+    (seq other-solutions)
+    (throw (outcome/usage-error (str dir ": multiple solutions; specify the solution file")))
+
+    (seq other-projects)
+    (choose-project dir projects)
+
+    (and solution project)
+    (matching-solution dir mtp? solution project)
+
+    :else (or solution project)))
 
 (defn- explicit-directory
   "Resolves the runner's immediate project/solution search in an explicit directory."
   [dir option mtp?]
   (let [files (filter fs/regular-file? (fs/list-dir dir))
-        [solution :as solutions] (solution-files files)
         solution-only? (= "--solution" option)
-        [project :as projects] (when-not solution-only? (filter #(str/ends-with? (extension %) "proj") files))
-        solutions-count (count solutions)
-        projects-count (count projects)
-        same-name? (if mtp? = (fn [a b] (.equalsIgnoreCase ^String a b)))]
-    (cond
-      (> solutions-count 1)
-      (throw (outcome/usage-error (str dir ": multiple solutions; specify the solution file")))
-
-      (and (= solutions-count 1) (= projects-count 1))
-      (if (same-name? (fs/strip-ext (fs/file-name solution)) (fs/strip-ext (fs/file-name project)))
-        solution
-        (throw (outcome/usage-error (str dir ": ambiguous project or solution; specify the file"))))
-
-      (> projects-count 1)
-      (or (when (= projects-count 2)
-            (let [generic (filter #(= "proj" (extension %)) projects)]
-              (when (= 1 (count generic)) (first generic))))
-          (throw (outcome/usage-error (str dir ": multiple projects; specify the project file"))))
-
-      :else
-      (or solution project
-          (throw (outcome/usage-error (str dir ": no " (if solution-only? "solution" "project or solution") " file found")))))))
+        projects (when-not solution-only? (filter #(str/ends-with? (extension %) "proj") files))]
+    (or (choose-directory-target dir mtp? (solution-files files) projects)
+        (throw (outcome/usage-error (str dir ": no " (if solution-only? "solution" "project or solution") " file found"))))))
 
 (defn- explicit-file [root mtp? {:keys [path option]}]
   (let [file (.resolve root path)
         selected (if (fs/directory? file) (explicit-directory file option mtp?) file)]
     (when-not (fs/regular-file? selected)
       (throw (outcome/usage-error (str path ": dotnet test target does not exist"))))
-    (when (and (= "--solution" option) (not (solution-extensions (extension selected))))
-      (throw (outcome/usage-error (str path ": --solution requires a .sln or .slnx file or a solution directory"))))
+    (when (and (= "--solution" option) (not (solution-target? selected)))
+      (throw (outcome/usage-error (str path ": --solution requires a .sln, .slnx, or .slnf file or a solution directory"))))
     selected))
 
 (defn- implicit-solution [root mtp?]
@@ -170,25 +191,41 @@
 (defn project-target [mtp? path]
   (if mtp? ["--project" path] [path]))
 
+(defn- prebuilt-target? [{:keys [option path]}]
+  (or (= "--test-modules" option)
+      (and path (nil? option) (assembly-extensions (extension path)))))
+
+(defn- selected-projects [root file]
+  (let [ext (when file (extension file))]
+    (cond
+      (nil? file) (walked-projects root)
+      (solution-extensions ext) (solution-projects root file)
+      (project-extensions ext) [file]
+      :else (throw (outcome/usage-error (str file ": expected a .NET project or solution"))))))
+
+(defn- whole-run-prefix [root mtp? target file]
+  (cond
+    ;; MTP only considers the first unmatched argument for positional targets.
+    (and mtp? target (nil? (:option target))) [(:path target)]
+    (and (nil? target) file) (cond->> [(relative-path root file)] mtp? (into ["--solution"]))
+    :else []))
+
 (defn select-projects
   "Returns sorted paths relative to root, a whole-run argument list split around
   its filter, and the original arguments with the target removed for fan-out."
   [root args]
   (let [mtp? (native-mtp? root)
-        {:keys [target remaining]} (test-arguments mtp? args)
-        file (if target (explicit-file root mtp? target) (implicit-solution root mtp?))
-        projects (cond
-                   (nil? file) (walked-projects root)
-                   (solution-extensions (extension file)) (solution-projects root file)
-                   (project-extensions (extension file)) [file]
-                   :else (throw (outcome/usage-error (str (:path target) ": expected a .NET project or solution"))))
-        prefix (cond
-                 (and target mtp? (nil? (:option target))) (:tokens target)
-                 target []
-                 file (if mtp? ["--solution" (relative-path root file)] [(relative-path root file)])
-                 :else [])]
-    {:projects (into (sorted-set) (map (partial relative-path root)) projects)
+        {:keys [target remaining]} (test-arguments root mtp? args)
+        prebuilt? (boolean (prebuilt-target? target))
+        file (cond
+               (nil? target) (implicit-solution root mtp?)
+               (not prebuilt?) (explicit-file root mtp? target))
+        prefix (whole-run-prefix root mtp? target file)
+        whole-run-only? (or prebuilt? (boolean (some-> file solution-filter?)))]
+    {:projects (into (sorted-set) (map (partial relative-path root))
+                     (selected-projects root (when-not whole-run-only? file)))
      :mtp? mtp?
+     :whole-run-only? whole-run-only?
      :prefix prefix
      :args (if (and target (empty? prefix)) args remaining)
      :remaining remaining}))

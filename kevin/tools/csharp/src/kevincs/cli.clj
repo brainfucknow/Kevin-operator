@@ -111,8 +111,8 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
 
 (defn- test-runs
   "Builds complete dotnet test argument lists from the selected projects."
-  [root {:keys [projects mtp? prefix args remaining]} property?]
-  (let [tests (when (:expecto? *language*)
+  [root {:keys [projects mtp? whole-run-only? prefix args remaining]} property?]
+  (let [tests (when (and (:expecto? *language*) (not whole-run-only?))
                 (keep (partial read-test-project root) projects))]
     (if (some :expecto? tests)
       (do (require-property-lists tests)

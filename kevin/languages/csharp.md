@@ -44,15 +44,15 @@ mutates only files changed since the base branch.
 ## .NET project selection
 
 Coverage for C#, F#, and VB.NET uses the target passed to `dotnet test`. Pass
-a project, solution, or directory as a positional path. With native
-Microsoft.Testing.Platform, you can also use `--project PATH` or
-`--solution PATH`. Use `--solution` to select the solution in a directory that
-also contains a loose project.
+a project, solution, or directory as a positional path. Native
+Microsoft.Testing.Platform also accepts `--project PATH` and `--solution PATH`.
+Use `--solution` to search a directory for solutions only.
 
 With no target, Kevin uses the only `.sln` or `.slnx` in the current
 directory. If there are multiple solutions, specify one. If there are none,
 Kevin walks the current directory and skips hidden directories, `bin`, `obj`,
-`tmp`, and `node_modules`.
+`tmp`, and `node_modules`. An explicit `.slnf` file, prebuilt assembly, or
+native `--test-modules` target also uses this walk for coverage metadata.
 
 Kevin uses `dotnet sln list` for solution membership. It restores and
 evaluates listed projects even when they are outside the current directory.
@@ -74,9 +74,8 @@ a measured method or its score.
 Use `coverage --include-test-assemblies [dotnet test args]` to measure test
 helpers and test methods as well as production code; CRAP can then score their
 assertions. Put the flag before an optional `--`. This also permits a test-only
-selection that contains a project. An empty selection still fails. Sources under `obj/`
-remain excluded. The default still excludes test assemblies. Including them
-cannot measure a project the run never loads.
+selection that contains a project. An empty selection still fails. Including
+test assemblies cannot measure a project the run never loads.
 
 ## Reading the output
 
