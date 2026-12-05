@@ -278,3 +278,7 @@
     (is (= {:args ["--help"]} @seen) "--help reaches the command")
     (is (= 3 (main "pass" "-h" "--min-tokens" "many" "--" "x")))
     (is (= {:args ["-h" "--min-tokens" "many" "--" "x"]} @seen) "no option is parsed or coerced")))
+
+(deftest a-pass-through-name-without-a-command-is-unknown
+  (let [spec {:usage "usage: x" :commands {} :option-spec {} :pass-through #{"gone"}}]
+    (is (thrown-with-msg? Exception #"unknown command 'gone'" (command/main spec ["gone" "x"])))))

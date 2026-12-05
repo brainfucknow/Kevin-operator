@@ -18,8 +18,8 @@
       :else (run {:args (vec args) :opts opts :extra (vec (drop 1 after))}))))
 
 (defn- dispatch [{:keys [commands pass-through] :as spec} command args]
-  (if (contains? pass-through command)
-    ((commands command) {:args (vec args)})
+  (if-let [run (and (contains? pass-through command) (commands command))]
+    (run {:args (vec args)})
     (parse-and-run spec command args)))
 
 (defn main

@@ -5,6 +5,7 @@
             [clojure.test.check.generators :as gen]
             [clojure.test.check.properties :as prop]
             [kevincore.changes :as changes]
+            [kevincore.command :as command]
             [kevincore.crap :as crap]
             [kevincore.jscpd :as jscpd]
             [kevincore.stryker :as stryker]))
@@ -201,3 +202,19 @@
            (= shown (map (fn [{:keys [file start end changed]}]
                            (str file ":" start "-" end (when changed " (changed)")))
                          sides))))))
+
+;; Command line
+
+(def word
+  "A command-line word, including ones that look like options or the -- separator."
+  (gen/one-of [gen/string-ascii (gen/elements ["--" "--help" "-h" "--min-tokens" "help"])]))
+
+(defspec pass-through-commands-get-every-word-unchanged trials
+  (prop/for-all [words (gen/vector word 0 8)]
+    (let [seen (atom nil)
+          spec {:usage "usage: x" :help-option? true
+                :option-spec {:coerce {:min-tokens :long :help :boolean} :alias {:h :help}}
+                :commands {"pass" (fn [call] (reset! seen call) 0)}
+                :pass-through #{"pass"}}]
+      (with-out-str (command/main spec (into ["pass"] words)))
+      (= {:args (vec words)} @seen))))
