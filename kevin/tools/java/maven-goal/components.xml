@@ -5,10 +5,5 @@
       <role-hint>kevin-module-probe</role-hint>
       <implementation>kevin.maven.ProbeBootstrap</implementation>
     </component>
-    <component>
-      <role>org.apache.maven.eventspy.EventSpy</role>
-      <role-hint>kevin-probe-environment</role-hint>
-      <implementation>kevin.maven.ProbeEnvironment</implementation>
-    </component>
   </components>
 </component-set>

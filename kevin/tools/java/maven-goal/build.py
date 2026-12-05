@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 FLAGS = ["-source", "8", "-target", "8", "-Xlint:-options", "-encoding", "UTF-8", "-proc:none", "-g:none"]
 BOOTSTRAP_FLAGS = ["-source", "17", "-target", "17", "-Xlint:-options", "-encoding", "UTF-8", "-proc:none", "-g:none"]
 SOURCES = ("EffectiveModules.java", "plugin.xml", "pom.xml", "ProbeBootstrap.java", "ProbeAgent.java",
-           "ProbeLauncher.java", "ProbeEnvironment.java", "components.xml",
+           "ProbeLauncher.java", "components.xml",
            "build.py", "maven-api.sha256", "central.sha256", "THIRD-PARTY-NOTICES.txt", "EPL-2.0.md")
 PLEXUS_UTILS = "org/codehaus/plexus/plexus-utils/4.0.1/plexus-utils-4.0.1.jar"
 
@@ -58,12 +58,12 @@ def build(maven, repository, output, source_revision):
         plugin = archive({class_file: (Path(scratch) / class_file).read_bytes(),
                           "META-INF/maven/plugin.xml": (HERE / "plugin.xml").read_bytes()})
 
-        probe_sources = ["ProbeBootstrap.java", "ProbeAgent.java", "ProbeLauncher.java", "ProbeEnvironment.java"]
+        probe_sources = ["ProbeBootstrap.java", "ProbeAgent.java", "ProbeLauncher.java"]
         subprocess.run(compiler + BOOTSTRAP_FLAGS + ["-cp", classpath, "-d", scratch]
                        + [str(HERE / name) for name in probe_sources], check=True)
         bootstrap = archive({
             "kevin/maven/" + name + ".class": (Path(scratch) / "kevin/maven" / (name + ".class")).read_bytes()
-            for name in ("ProbeBootstrap", "ProbeLauncher", "ProbeEnvironment")
+            for name in ("ProbeBootstrap", "ProbeLauncher")
         } | {"META-INF/plexus/components.xml": (HERE / "components.xml").read_bytes()})
         agent = archive({"kevin/maven/ProbeAgent.class":
                          (Path(scratch) / "kevin/maven/ProbeAgent.class").read_bytes(),

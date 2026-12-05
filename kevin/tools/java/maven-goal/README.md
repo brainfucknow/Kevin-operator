@@ -2,12 +2,12 @@
 
 Kevin ships the ZIP and SHA-256 file in `../resources/kevinjava/` with
 each release. The wrapper stages a core extension in a temporary directory.
-A Java agent adds it to a copy of Maven's Classworlds configuration. The
-probe launcher restores the original configuration property before Maven
-reads the model. It routes probe output to a private log and leaves the
-caller's extension classpath available to Maven. An event spy restores
-the original Java options environment property before Maven reads
-settings and profiles.
+The Maven shell launcher selects a temporary Java shim. The shim restores
+the caller's JAVA_HOME and passes the agent as a JVM argument. This keeps
+the caller's environment available during Maven CLI interpolation.
+The agent adds the extension to a copy of Maven's Classworlds configuration.
+The probe launcher restores the original configuration property before Maven
+reads the model and routes probe output to a private log.
 
 The extension uses Maven Resolver to place and register the bundle artifacts
 in the active local repository, including split repositories. Maven resolves
