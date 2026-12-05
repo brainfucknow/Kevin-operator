@@ -68,6 +68,10 @@
         (should= "metrics stderr\n" err))
       (should= 1 (count (set results)))))
 
+  (it "echoes no command line before the report"
+    (doseq [[language _] wrappers]
+      (should= [""] (:lines (metrics language {} "." "--no-git")))))
+
   (it "writes no file of its own"
     (let [before (:out (#'support/git "status" "--short" "--untracked-files=all"))]
       (doseq [[language _] wrappers]

@@ -154,9 +154,9 @@
   (apply p/shell {:dir *repo* :out :string :err :string} "git" args))
 
 (defn- fake-launch
-  "Prints the command line, then runs `command` from the fake tools in *bin* with `env` for the fakes."
+  "Prints the command line unless shell/*echo* is off, then runs `command` from the fake tools in *bin* with `env` for the fakes."
   [env command args]
-  (println (str "$ " (str/join " " (cons command args))))
+  (when shell/*echo* (println (str "$ " (str/join " " (cons command args)))))
   (apply p/shell {:dir *repo* :out :string :err :string :continue true :extra-env env}
          (str (fs/path *bin* command)) args))
 
