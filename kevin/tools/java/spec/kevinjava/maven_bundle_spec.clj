@@ -1,34 +1,16 @@
 (ns kevinjava.maven-bundle-spec
   (:require [babashka.fs :as fs]
             [kevinjava.maven-bundle :as bundle]
-            [speclj.core :refer :all]))
-
-(def ^:private plugin-jar
-  "io/github/brainfucknow/kevin-maven-modules/1.0.0/kevin-maven-modules-1.0.0.jar")
-(def ^:private plexus-jar
-  "org/codehaus/plexus/plexus-utils/4.0.1/plexus-utils-4.0.1.jar")
+            [speclj.core :refer :all])
+  (:import [java.util.zip ZipFile]))
 
 (describe "Maven module goal bundle"
-  (it "restores a missing artifact and leaves existing files alone"
-    (fs/with-temp-dir [repository {}]
-      (let [plugin (fs/path repository plugin-jar)
-            plexus (fs/path repository plexus-jar)
-            caller-file (fs/path repository "caller-artifact.jar")]
-        (spit (str caller-file) "caller")
-        (bundle/seed! repository)
-        (let [existing-time (fs/last-modified-time plexus)]
-          (fs/delete plugin)
-          (bundle/seed! repository)
-          (should (fs/regular-file? plugin))
-          (should= existing-time (fs/last-modified-time plexus))
-          (should= "caller" (slurp (str caller-file)))))))
-  (it "reports a conflicting cache file and retries once it is removed"
-    (fs/with-temp-dir [repository {}]
-      (let [artifact (fs/path repository plexus-jar)]
-        (fs/create-dirs (fs/parent artifact))
-        (spit (str artifact) "conflicting file")
-        (should-throw Exception #"cache artifact differs.*plexus-utils-4.0.1.jar"
-                      (bundle/seed! repository))
-        (should= "conflicting file" (slurp (str artifact)))
-        (fs/delete artifact)
-        (should-not-throw (bundle/seed! repository))))))
+  (it "stages the bootstrap and its verified archive in the probe directory"
+    (fs/with-temp-dir [scratch {}]
+      (let [agent (bundle/stage! scratch)]
+        (should= (str (fs/path scratch "probe-agent.jar")) agent)
+        (should (fs/regular-file? agent))
+        (should (fs/regular-file? (fs/path scratch "maven-modules.zip")))
+        (with-open [jar (ZipFile. (str (fs/path scratch "probe-bootstrap.jar")))]
+          (should (.getEntry jar "kevin/maven/ProbeBootstrap.class"))
+          (should (.getEntry jar "META-INF/plexus/components.xml")))))))

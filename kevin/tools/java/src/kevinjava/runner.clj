@@ -35,11 +35,13 @@
 
 (defn- probe-modules []
   (try
-    (maven-bundle/seed! (repository))
     (fs/with-temp-dir [scratch {:prefix "kevin-maven-"}]
       (let [log (str (fs/path scratch "probe.log"))
+            agent (maven-bundle/stage! scratch)
             args (maven-args (into ["-N" "-l" log maven-bundle/goal] preparation-properties))
-            result (shell/capture "mvn" args {:err :string})]
+            jvm-options (str (System/getenv "JDK_JAVA_OPTIONS") " -javaagent:\"" agent "\"")
+            env (assoc (into {} (System/getenv)) "JDK_JAVA_OPTIONS" jvm-options)
+            result (shell/capture "mvn" args {:err :string :env env})]
         (assoc result :log (when (fs/exists? log) (slurp log)))))
     (catch Exception e
       (throw (ex-info (str "Maven module check failed: " (ex-message e)) {} e)))))

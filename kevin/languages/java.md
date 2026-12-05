@@ -4,7 +4,9 @@
 and Babashka. Run it at the Git project root beside a single-module `pom.xml`,
 with production code in `src/main/java` and tests in `src/test/java`.
 Gradle, Maven reactor orchestration, custom source roots and JPMS module-path
-execution are outside this version.
+execution are outside this version. At a Maven reactor root, run Kevin in
+one module directory. This also applies when Maven selects a child from
+the root with `--projects`.
 
 The application declares its own JUnit 5 test dependency. The wrapper leaves
 `pom.xml` unchanged. Maven compiles classes and prepares dependencies with

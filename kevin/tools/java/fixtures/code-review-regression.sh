@@ -48,13 +48,13 @@ check artifact 2 'a Maven reactor root is unsupported; run in one module'
 
 # Nonrecursive module detection must classify the root before child selection.
 for name in selected-child selected-missing-child; do
-  project "$name" "$reactor"
-  printf '%s\n' --projects=missing >> "$scratch/$name/.mvn/maven.config"
+  project "$name" "${reactor//missing/child}"
+  printf '%s\n' --projects=child >> "$scratch/$name/.mvn/maven.config"
 done
-mkdir "$scratch/selected-child/missing"
-cat > "$scratch/selected-child/missing/pom.xml" <<'POM'
+mkdir "$scratch/selected-child/child"
+cat > "$scratch/selected-child/child/pom.xml" <<'POM'
 <project><modelVersion>4.0.0</modelVersion>
-<groupId>kevin.fixture</groupId><artifactId>missing</artifactId><version>1</version>
+<groupId>kevin.fixture</groupId><artifactId>child</artifactId><version>1</version>
 </project>
 POM
 check selected-child 2 'a Maven reactor root is unsupported; run in one module'
@@ -114,7 +114,10 @@ public final class CallerExtension extends AbstractMavenLifecycleParticipant {
     @Override
     public void afterSessionStart(MavenSession session) {
         String path = session.getUserProperties().getProperty("maven.ext.class.path");
-        if (path != null && (path.endsWith("/caller extension/caller.jar") || path.equals("./caller.jar"))) {
+        String config = session.getSystemProperties().getProperty("classworlds.conf");
+        boolean callerPath = "./caller.jar".equals(path)
+                || (path != null && path.endsWith("/caller extension/caller.jar"));
+        if (callerPath && config != null && config.endsWith("/bin/m2.conf")) {
             session.getUserProperties().setProperty("fixture.extension.enabled", "true");
         }
     }
