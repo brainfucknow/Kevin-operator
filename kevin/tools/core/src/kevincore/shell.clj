@@ -36,8 +36,8 @@
   (spit (in-dir path) content))
 
 (defn- launch
-  "Prints the command line unless *echo* is off, then runs it with the process `options`; its
-  :extra-env assignments print ahead of the command."
+  "Prints the command line unless *echo* is off, then runs it with the process
+  `options`; its :extra-env assignments print ahead of the command."
   [options command args]
   (when *echo*
     (let [env (map (fn [[k v]] (str k "=" v)) (:extra-env options))]

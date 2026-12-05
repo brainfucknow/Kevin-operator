@@ -205,13 +205,13 @@
   "{\"version\":1,\"isRoot\":true,\"tools\":{\"dotnet-stryker\":{\"version\":\"4.16.0\",\"commands\":[\"dotnet-stryker\"]}}}\n")
 
 (def fake-dotnet
-  "The fake dotnet. `dotnet-metrics` prints one `report:<arg>` line per argument and
-  a line on stderr, then exits FAKE_METRICS_EXIT; `dotnet-metrics --help`, the pin
-  probe, prints nothing and exits FAKE_METRICS_PROBE_EXIT. `dotnet-coverage collect` copies FAKE_COVERAGE to its -o file
+  "The fake dotnet. `dotnet-coverage collect` copies FAKE_COVERAGE to its -o file
   (into a directory kevin must have created) and exits with the wrapped command's
   status; `restore <project>` fails for the projects in FAKE_RESTORE_FAILS and a
   bare `restore` exits FAKE_BARE_RESTORE_EXIT; `msbuild` reads FAKE_TEST_PROJECTS,
-  FAKE_MTP_PROJECTS and FAKE_ASSEMBLY_NAMES (project=name; else the file name)."
+  FAKE_MTP_PROJECTS and FAKE_ASSEMBLY_NAMES (project=name; else the file name). `dotnet-metrics` echoes
+  its arguments as `report:<arg>` lines and exits FAKE_METRICS_EXIT; its `--help`
+  probe exits FAKE_METRICS_PROBE_EXIT."
   (str "#!/usr/bin/env bash\n"
        "if [ -n \"$FAKE_DOTNET_LOG\" ]; then (IFS=$'\\t'; printf '%s\\n' \"$*\") >> \"$FAKE_DOTNET_LOG\"; fi\n"
        "if [ \"$1 $2\" = \"$FAKE_FAIL_STEP\" ]; then exit 7; fi\n"
