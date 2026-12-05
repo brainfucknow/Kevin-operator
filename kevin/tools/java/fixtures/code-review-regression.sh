@@ -215,6 +215,36 @@ project unset-java-home '<packaging>pom</packaging><profiles><profile><id>java-f
   test "$failures" -eq 0
 ) || failures=$((failures + 1))
 
+# Maven startup files can select Java even when the caller has no JAVA_HOME.
+mkdir -p "$scratch/mavenrc-home"
+printf '%s\n' 'export JAVA_HOME="$FIXTURE_RC_JAVA_HOME"' > "$scratch/mavenrc-home/.mavenrc"
+export FIXTURE_RC_JAVA_HOME
+FIXTURE_RC_JAVA_HOME="$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java.home = //p')"
+project mavenrc-cold "$reactor"
+(
+  unset JAVA_HOME MAVEN_SKIP_RC
+  failed_before=$failures
+  HOME="$scratch/mavenrc-home" KEVINJAVA_CACHE="$scratch/mavenrc-cold-cache" \
+    check mavenrc-cold 2 'a Maven reactor root is unsupported; run in one module'
+  test "$failures" -eq "$failed_before"
+) || failures=$((failures + 1))
+
+if mvn --version | grep -q 'Apache Maven 3\.9\.'; then
+  project mavenrc-warm "$reactor"
+  printf '%s\n' 'existing caller log' > "$scratch/mavenrc-warm/caller.log"
+  (
+    unset JAVA_HOME MAVEN_SKIP_RC
+    failed_before=$failures
+    HOME="$scratch/mavenrc-home" MAVEN_ARGS='--offline --log-file=caller.log' \
+      check mavenrc-warm 2 'a Maven reactor root is unsupported; run in one module'
+    test "$failures" -eq "$failed_before"
+  ) || failures=$((failures + 1))
+  if [ "$(cat "$scratch/mavenrc-warm/caller.log")" != 'existing caller log' ]; then
+    echo 'mavenrc-warm: caller.log changed during the probe' >&2
+    failures=$((failures + 1))
+  fi
+fi
+
 project output
 printf '%s\n' -Doutput=target/application-report.xml >> "$scratch/output/.mvn/maven.config"
 # There are no tests. The wrapper must reach preparation without writing a report.
