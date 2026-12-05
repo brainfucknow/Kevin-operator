@@ -173,6 +173,23 @@ printf '%s\n' -Denv.JDK_JAVA_OPTIONS=maven-override >> "$scratch/overridden-prob
 JDK_JAVA_OPTIONS=-Dfixture.original=true \
   check overridden-probe-env 2 'a Maven reactor root is unsupported; run in one module'
 
+# Maven 3.9 interpolates CLI properties before loading core extensions.
+if mvn --version | grep -q 'Apache Maven 3\.9\.'; then
+  project interpolated-reactor '<packaging>pom</packaging><profiles><profile><id>reactor</id>
+    <activation><property><name>fixture.jvm.options</name><value>-Dfixture.original=true</value></property></activation>
+    <modules><module>missing</module></modules></profile></profiles>'
+  project interpolated-single '<profiles><profile><id>reactor</id>
+    <activation><property><name>fixture.jvm.options</name><value>!-Dfixture.original=true</value></property></activation>
+    <modules><module>missing</module></modules></profile></profiles>'
+  for name in interpolated-reactor interpolated-single; do
+    printf '%s\n' '-Dfixture.jvm.options=${env.JDK_JAVA_OPTIONS}' >> "$scratch/$name/.mvn/maven.config"
+  done
+  JDK_JAVA_OPTIONS=-Dfixture.original=true \
+    check interpolated-reactor 2 'a Maven reactor root is unsupported; run in one module'
+  # There are no tests. The legitimate single-module run must reach preparation.
+  JDK_JAVA_OPTIONS=-Dfixture.original=true check interpolated-single 1 '^\$ .* test-compile '
+fi
+
 project output
 printf '%s\n' -Doutput=target/application-report.xml >> "$scratch/output/.mvn/maven.config"
 # There are no tests. The wrapper must reach preparation without writing a report.
