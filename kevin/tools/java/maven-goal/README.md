@@ -1,0 +1,25 @@
+# Maven module goal bundle
+
+Kevin ships the ZIP and SHA-256 file in `../resources/kevinjava/` with
+each release. The wrapper seeds those Maven artifacts into its usual
+cache before the first module check. Maven still resolves the project
+model and its dependencies using the caller's settings and mirrors.
+The goal reads the selected project's effective module list without
+running a lifecycle phase.
+
+To rebuild, use Python 3, OpenJDK 21.0.12.1 and the Maven 3.6.3 binary
+distribution. Place the four files listed in `central.sha256` in a
+local Maven repository, using their listed paths. Run from this directory.
+Use the revision in the existing bundle's `PROVENANCE.json` to reproduce
+that bundle. Use the commit with the new source inputs for a new bundle.
+
+```sh
+python3 build.py /path/to/apache-maven-3.6.3 /path/to/repository \
+  ../resources/kevinjava/maven-modules.zip SOURCE_REVISION
+```
+
+The build verifies its inputs. The ZIP contains the licenses, third-party
+notices and `PROVENANCE.json` with the compiler version, source digests,
+artifact origins and checksums. Compare the ZIP and checksum with a second
+build on the same JDK. Update the goal coordinates in the build, Maven
+descriptor, POM and wrapper together when releasing changed goal bytes.
