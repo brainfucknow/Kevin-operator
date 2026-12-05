@@ -18,12 +18,9 @@ if name == 'mvn':
     if '-version' in args: print('Apache Maven fixture'); finish()
     if not any(a in args for a in ['-DskipTests=true','-Dmaven.test.skip=true']):
         print('Maven test execution was not disabled',file=sys.stderr); finish(9)
-    if any(arg.endswith(':effective-pom') for arg in args):
-        modules = '<modules><module>child</module></modules>' if s.get('reactor_root') else ''
-        write(args[args.index('-l')+1],
-              '[INFO] \nEffective POMs, after inheritance, interpolation, and profiles are applied:\n\n'
-              '<project xmlns="http://maven.apache.org/POM/4.0.0">'+modules+'</project>\n\n'
-              '[INFO] ----------------\n[INFO] BUILD SUCCESS\n')
+    if 'io.github.brainfucknow:kevin-maven-modules:1.0.0:list' in args:
+        modules = '1:Y2hpbGQ=' if s.get('reactor_root') else '0'
+        write(args[args.index('-l')+1], 'kevin-maven-modules-v1='+modules+'\n')
         finish()
     if 'test-compile' in args:
         if s.get('compile_failure'): print('compilation failed'); finish(1)

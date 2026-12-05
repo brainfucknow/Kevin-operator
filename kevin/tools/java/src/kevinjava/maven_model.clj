@@ -1,45 +1,23 @@
 (ns kevinjava.maven-model
-  (:require [clojure.data.xml :as xml]
-            [clojure.data.xml.event :as xml-event]
-            [clojure.data.xml.tree :as xml-tree]
-            [clojure.string :as str]))
+  (:require [clojure.string :as str])
+  (:import [java.util Base64]))
 
-(def ^:private pom-namespace "http://maven.apache.org/POM/4.0.0")
+(def ^:private frame "kevin-maven-modules-v1=")
 
-(defn- pom-tag [name]
-  (xml/qname pom-namespace name))
-
-(defn- module-name [{:keys [tag attrs content]}]
-  (when (and (= (pom-tag "module") tag) (empty? attrs) (every? string? content))
-    (let [name (apply str content)]
-      (when-not (str/blank? name) name))))
-
-(defn- read-document [output]
-  ;; Consume the entire document so trailing text or a second root is rejected.
-  (let [events (try
-                 (vec (xml/event-seq (java.io.StringReader. output) {:support-dtd false}))
-                 (catch Exception _ nil))]
-    (when (seq events)
-      ;; seq-tree returns the root nodes followed by any remaining events.
-      (ffirst (xml-tree/seq-tree xml-event/event-element
-                                xml-event/event-exit?
-                                xml-event/event-node
-                                events)))))
-
-(defn effective-pom
-  "Extracts the Help Plugin's XML payload between its heading and Maven's summary."
-  [log]
-  (some-> (re-find #"(?ms)^Effective POMs, after inheritance, interpolation, and profiles are applied:\r?\n(.*)\r?\n\[INFO\] -+\r?\n\[INFO\] BUILD SUCCESS\r?$"
-                   log)
-          second str/trim))
+(defn- decode-module [encoded]
+  (try
+    (let [decoded (String. (.decode (Base64/getDecoder) encoded) "UTF-8")]
+      (when (and (not (str/blank? decoded))
+                 (= encoded (.encodeToString (Base64/getEncoder) (.getBytes decoded "UTF-8"))))
+        decoded))
+    (catch IllegalArgumentException _ nil)))
 
 (defn effective-modules
-  "Reads the selected project's top-level modules from its effective POM."
+  "Reads one complete module list emitted by the Kevin Maven goal."
   [output]
-  (let [{:keys [tag content]} (read-document output)]
-    (when (= (pom-tag "project") tag)
-      (let [[modules & duplicates] (filter #(= (pom-tag "modules") (:tag %)) content)
-            entries (remove #(and (string? %) (str/blank? %)) (:content modules))
-            names (mapv module-name entries)]
-        (when (and (empty? duplicates) (empty? (:attrs modules)) (every? some? names))
+  (let [[result & duplicates] (filter #(str/starts-with? % frame) (str/split-lines output))]
+    (when (and result (empty? duplicates))
+      (let [[size & entries] (str/split (subs result (count frame)) #":" -1)
+            names (mapv decode-module entries)]
+        (when (and (= size (str (count names))) (every? some? names))
           names)))))

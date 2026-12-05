@@ -3,14 +3,8 @@
             [clojure.string :as str]
             [speclj.core :refer :all]
             [kevincore.shell :as shell]
+            [kevinjava.maven-bundle :as maven-bundle]
             [kevinjava.runner :as runner]))
-
-(defn- effective-project [body]
-  (str "<project xmlns=\"http://maven.apache.org/POM/4.0.0\">" body "</project>"))
-
-(defn- effective-pom-log [xml]
-  (str "[INFO] \nEffective POMs, after inheritance, interpolation, and profiles are applied:\n\n"
-       xml "\n\n[INFO] ----------------\n[INFO] BUILD SUCCESS\n"))
 
 (defn- log-argument [args]
   (second (drop-while #(not= "-l" %) args)))
@@ -25,12 +19,13 @@
          (dissoc maven-result :log))
        {:exit 0 :out java-version}))))
 
-(defn- model-result [body]
-  {:exit 0 :log (effective-pom-log (effective-project body))})
+(defn- model-result [frame]
+  {:exit 0 :log (str "15 [main] [INFO] Building\nkevin-maven-modules-v1=" frame "\n")})
 
-(def ^:private single-module (model-result ""))
+(def ^:private single-module (model-result "0"))
 
 (describe "Java project validation"
+  (around [example] (with-redefs [maven-bundle/seed! (constantly nil)] (example)))
   (with project (str (fs/create-temp-dir {:dir (fs/create-dirs "tmp") :prefix "validation-spec"})))
   (after (fs/delete-tree @project))
   (it "rejects a missing POM before launching processes"
@@ -60,7 +55,7 @@
                   shared-properties ["-Dmaven.repo.local=/cache/m2" "-DskipTests=true" "-DskipITs=true"
                                      "-Dmdep.includeScope=test"
                                      "-Dmdep.outputFile=target/kevin-java/classpath.txt"]]
-              (should (every? probe ["-N" "org.apache.maven.plugins:maven-help-plugin:3.5.1:effective-pom"]))
+              (should (every? probe ["-N" maven-bundle/goal]))
               (should-not (some prepare ["-l" "-X"]))
               (should (prepare "test-compile"))
               (should (every? probe shared-properties))
@@ -68,7 +63,7 @@
   (it "refuses effective modules even when the local POM has no modules"
     (binding [shell/*dir* @project]
       (shell/write-file "pom.xml" "<project/>")
-      (let [model (model-result "<modules><module>child</module><module>other</module></modules>")]
+      (let [model (model-result "2:Y2hpbGQ=:b3RoZXI=")]
         (with-redefs [shell/available? (constantly true)
                       shell/capture (capture-with model)
                       shell/run (fn [& _] (throw (ex-info "unexpected preparation or runner" {})))]
@@ -87,8 +82,7 @@
                       shell/capture
                       (fn [command args & _]
                         (let [properties (set (filter #(str/starts-with? % "-D") args))
-                              modules (when (= build-properties properties)
-                                        "<modules><module>child</module></modules>")]
+                              modules (if (= build-properties properties) "1:Y2hpbGQ=" "0")]
                           ((capture-with (model-result modules)) command args)))
                       shell/run (fn [& _] (throw (ex-info "unexpected preparation or runner" {})))]
           (should-throw Exception "a Maven reactor root is unsupported; run in one module"
@@ -105,7 +99,7 @@
                         (if (= "mvn" command)
                           (do
                             (reset! probe-log (log-argument args))
-                            (when (and @probe-log (some #{"-X"} args))
+                            (when @probe-log
                               (spit @probe-log (:log single-module)))
                             {:exit 0 :out ""})
                           {:exit 0 :out "openjdk 21.0.1"}))]
@@ -118,10 +112,13 @@
       (doseq [[response cause] [[{:exit 1 :log "[ERROR] Non-readable POM"} "Non-readable POM"]
                                 [{:exit 0 :log "[ERROR] Non-readable POM"} "Non-readable POM"]
                                 [{:exit 1 :err "Error: Maven could not start"} "Maven could not start"]
-                                [{:exit 0 :log (effective-pom-log (str (effective-project "") "trailing text"))}
-                                 "invalid effective POM XML"]
-                                [{:exit 0 :log (effective-pom-log (effective-project "<modules><unexpected/></modules>"))}
-                                 "invalid effective POM XML"]
+                                [{:exit 1 :log "15 [main] [ERROR] Non-readable POM"} "Non-readable POM"]
+                                [{:exit 1 :err "The JAVA_HOME environment variable is not defined correctly"}
+                                 "JAVA_HOME environment variable is not defined correctly"]
+                                [(assoc single-module :exit 1) "Maven exit 1"]
+                                [{:exit 0 :err "kevin-maven-modules-v1=0"} "missing or invalid module list"]
+                                [(model-result "1") "missing or invalid module list"]
+                                [(model-result "0:\nresult") "missing or invalid module list"]
                                 [{:exit 0 :out ""} "empty output"]]]
         (with-redefs [shell/available? (constantly true)
                       shell/capture (capture-with response)

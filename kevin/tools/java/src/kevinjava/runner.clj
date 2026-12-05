@@ -3,13 +3,13 @@
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
             [kevincore.shell :as shell]
+            [kevinjava.maven-bundle :as maven-bundle]
             [kevinjava.maven-model :as maven-model]
             [kevinjava.policy :as policy]))
 
 (def coverage-xml "target/site/jacoco/jacoco.xml")
 (def coverage-exec "target/jacoco.exec")
 (def dependency-plugin "org.apache.maven.plugins:maven-dependency-plugin:3.8.1")
-(def ^:private help-plugin "org.apache.maven.plugins:maven-help-plugin:3.5.1")
 (def ^:private preparation-properties
   ["-Dmdep.includeScope=test" "-Dmdep.outputFile=target/kevin-java/classpath.txt"])
 (def console-jar "junit-platform-console-standalone-1.10.2.jar")
@@ -24,8 +24,10 @@
   (when-not (shell/available? command)
     (throw (ex-info (str "no " (if (= "mvn" command) "Maven" command) " executable on PATH") {}))))
 
-(defn- maven-args [log-level args]
-  (into ["-B" log-level (str "-Dmaven.repo.local=" (cache) "/m2")
+(defn- repository [] (str (fs/path (cache) "m2")))
+
+(defn- maven-args [args]
+  (into ["-B" "-q" (str "-Dmaven.repo.local=" (repository))
          "-DskipTests=true" "-DskipITs=true"] args))
 
 (defn- maven-output [text]
@@ -33,32 +35,32 @@
 
 (defn- probe-modules []
   (try
-    ;; Debug takes precedence over project quiet mode. Keep it in a private log.
+    (maven-bundle/seed! (repository))
     (fs/with-temp-dir [scratch {:prefix "kevin-maven-"}]
       (let [log (str (fs/path scratch "probe.log"))
-            args (maven-args "-X" (into ["-N" "-l" log (str help-plugin ":effective-pom")]
-                                        preparation-properties))
+            args (maven-args (into ["-N" "-l" log maven-bundle/goal] preparation-properties))
             result (shell/capture "mvn" args {:err :string})]
         (assoc result :log (when (fs/exists? log) (slurp log)))))
     (catch Exception e
       (throw (ex-info (str "Maven module check failed: " (ex-message e)) {} e)))))
 
 (defn- maven-errors [output]
-  (re-seq #"(?im)^(?:\[(?:ERROR|FATAL)\]|(?:error|fatal):).*" (maven-output output)))
+  (re-seq #"(?im)^(?:[^\[\r\n]*\h)?(?:\[(?!(?:TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\])[^\]\r\n]+\]\h+)?\[(?:ERROR|FATAL)\].*|^(?:error|fatal):.*"
+          (maven-output output)))
 
 (defn- check-modules []
   (let [{:keys [exit out err log]} (probe-modules)
-        pom (when (zero? exit) (maven-model/effective-pom (maven-output log)))
-        modules (when pom (maven-model/effective-modules pom))]
+        output (str/join "\n" [log out])
+        modules (when (zero? exit) (maven-model/effective-modules output))]
     (when (nil? modules)
       (let [reason (if (zero? exit) "unusable Maven output" (str "Maven exit " exit))
-            details (when-not pom (mapcat maven-errors [log out err]))
-            fallback (cond
-                       pom "invalid effective POM XML or module list"
-                       (str/blank? log) "empty output"
-                       :else "effective POM missing from Maven log")]
+            details (distinct (mapcat maven-errors [log out err]))]
         (throw (ex-info (str "Maven module check failed (" reason "): "
-                             (if (seq details) (str/join "\n" (distinct details)) fallback)) {}))))
+                             (cond
+                               (seq details) (str/join "\n" details)
+                               (and (not (zero? exit)) (not (str/blank? err))) (maven-output err)
+                               (str/blank? (str output err)) "empty output"
+                               :else "missing or invalid module list")) {}))))
     (when (seq modules)
       (throw (ex-info "a Maven reactor root is unsupported; run in one module" {})))))
 
@@ -78,7 +80,7 @@
   (check-modules))
 
 (defn maven [args]
-  (shell/run "mvn" (maven-args "-q" args)))
+  (shell/run "mvn" (maven-args args)))
 
 (defn- jar-path [jar] (str (fs/path (cache) "lib" jar)))
 

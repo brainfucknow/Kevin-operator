@@ -43,6 +43,8 @@ jobs:
         run: bash test/kevin_test.sh
       - name: Unit specs for kevin-java
         run: bb --config kevin/tools/java/bb.edn spec
+      - name: Check the offline Maven module goal
+        run: bash kevin/tools/java/fixtures/code-review-regression.sh
       - name: Run the CRAP gate on the minimum Babashka
         run: |
           kevin/bin/kevin tool ensure crap4clj

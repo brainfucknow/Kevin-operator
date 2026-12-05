@@ -3,7 +3,8 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../../../.." && pwd)"
-scratch="$(mktemp -d)"
+mkdir -p "$root/tmp"
+scratch="$(mktemp -d "$root/tmp/maven-module-regression.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 export KEVINJAVA_CACHE="$scratch/cache with spaces"
 mkdir -p "$KEVINJAVA_CACHE/m2"
@@ -34,9 +35,14 @@ check() {
     cat "$output" >&2
     failures=$((failures + 1))
   fi
+  if [ "$expected" = 2 ] && grep -qE '^\$ .* (test-compile|execute --class-path)' "$output"; then
+    printf '%s: preparation or JUnit ran after a reactor result\n' "$name" >&2
+    failures=$((failures + 1))
+  fi
 }
 
-project artifact '<packaging>pom</packaging><modules><module>missing</module></modules>'
+reactor='<packaging>pom</packaging><modules><module>missing</module></modules>'
+project artifact "$reactor"
 printf '%s\n' -Dartifact=org.junit.jupiter:junit-jupiter:5.10.2 >> "$scratch/artifact/.mvn/maven.config"
 check artifact 2 'a Maven reactor root is unsupported; run in one module'
 
@@ -53,5 +59,44 @@ project logger
 printf '%s\n' -Dorg.slf4j.simpleLogger.showDateTime=true -Dorg.slf4j.simpleLogger.showThreadName=true \
   > "$scratch/logger/.mvn/jvm.config"
 check logger 1 '^\$ .* test-compile '
+
+# The same verified dependency may already be tracked under a former mirror.
+tracking="$KEVINJAVA_CACHE/m2/org/codehaus/plexus/plexus-utils/4.0.1/_remote.repositories"
+mkdir -p "$(dirname "$tracking")"
+printf '%s\n' '# original repository entries' 'plexus-utils-4.0.1.jar>old-mirror=' \
+  'plexus-utils-4.0.1.pom>old-mirror=' > "$tracking"
+project mirror '<packaging>pom</packaging><profiles><profile><id>settings-reactor</id>
+    <modules><module>missing</module></modules></profile></profiles>'
+cat > "$scratch/mirror/settings.xml" <<'XML'
+<settings>
+  <mirrors><mirror><id>current-mirror</id><mirrorOf>*</mirrorOf>
+    <url>file:///unavailable-maven-mirror</url></mirror></mirrors>
+  <activeProfiles><activeProfile>settings-reactor</activeProfile></activeProfiles>
+</settings>
+XML
+printf '%s\n' --settings=settings.xml >> "$scratch/mirror/.mvn/maven.config"
+check mirror 2 'a Maven reactor root is unsupported; run in one module'
+for entry in 'plexus-utils-4.0.1.jar' 'plexus-utils-4.0.1.pom'; do
+  for repository in old-mirror ''; do
+    if ! grep -Fxq "$entry>$repository=" "$tracking"; then
+      printf 'missing repository registration %s>%s=\n' "$entry" "$repository" >&2
+      failures=$((failures + 1))
+    fi
+  done
+done
+
+# Separate projects can seed one empty repository at the same time.
+export KEVINJAVA_CACHE="$scratch/concurrent cache"
+project concurrent-a "$reactor"
+project concurrent-b "$reactor"
+(check concurrent-a 2 'a Maven reactor root is unsupported'; test "$failures" -eq 0) &
+first=$!
+(check concurrent-b 2 'a Maven reactor root is unsupported'; test "$failures" -eq 0) &
+second=$!
+wait "$first"
+wait "$second"
+# A later invocation restores a missing file in a partially populated cache.
+rm "$KEVINJAVA_CACHE/m2/io/github/brainfucknow/kevin-maven-modules/1.0.0/kevin-maven-modules-1.0.0.jar"
+check concurrent-a 2 'a Maven reactor root is unsupported'
 
 test "$failures" -eq 0

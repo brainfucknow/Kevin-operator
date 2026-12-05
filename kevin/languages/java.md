@@ -24,8 +24,11 @@ kevin java mutate --base main
 
 `tools` installs and checks the pinned quality JARs through `kevin tool`, plus
 JUnit Platform Console 1.10.2 and JaCoCo agent/CLI 0.8.12 from Maven. Runtime
-dependencies and the Maven cache stay in ignored `.kevin/java/`;
-`KEVINJAVA_CACHE` can select a shared project-local cache for mutation workers.
+dependencies and the Maven cache stay in ignored `.kevin/java/`.
+Set `KEVINJAVA_CACHE` to share a cache or supply a populated Maven
+repository under its `m2` directory. Kevin bundles the module check for
+offline use. Maven still needs the project's parent POMs and other model
+dependencies in the cache or in repositories reachable through its settings.
 Test commands obtain missing runner JARs automatically; quality tools require
 `tools` first.
 
