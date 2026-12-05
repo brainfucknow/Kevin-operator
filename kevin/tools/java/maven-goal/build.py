@@ -13,8 +13,9 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 FLAGS = ["-source", "8", "-target", "8", "-Xlint:-options", "-encoding", "UTF-8", "-proc:none", "-g:none"]
-SOURCES = ("EffectiveModules.java", "plugin.xml", "pom.xml", "build.py",
-           "maven-api.sha256", "central.sha256", "THIRD-PARTY-NOTICES.txt", "EPL-2.0.md")
+BOOTSTRAP_FLAGS = ["-source", "17", "-target", "17", "-Xlint:-options", "-encoding", "UTF-8", "-proc:none", "-g:none"]
+SOURCES = ("EffectiveModules.java", "plugin.xml", "pom.xml", "ProbeBootstrap.java", "components.xml",
+           "build.py", "maven-api.sha256", "central.sha256", "THIRD-PARTY-NOTICES.txt", "EPL-2.0.md")
 PLEXUS_UTILS = "org/codehaus/plexus/plexus-utils/4.0.1/plexus-utils-4.0.1.jar"
 
 
@@ -56,11 +57,18 @@ def build(maven, repository, output, source_revision):
         plugin = archive({class_file: (Path(scratch) / class_file).read_bytes(),
                           "META-INF/maven/plugin.xml": (HERE / "plugin.xml").read_bytes()})
 
+        subprocess.run(compiler + BOOTSTRAP_FLAGS + ["-cp", classpath, "-d", scratch,
+                                                      str(HERE / "ProbeBootstrap.java")], check=True)
+        bootstrap = archive({"kevin/maven/ProbeBootstrap.class":
+                                 (Path(scratch) / "kevin/maven/ProbeBootstrap.class").read_bytes(),
+                             "META-INF/plexus/components.xml": (HERE / "components.xml").read_bytes()})
+
     entries = upstream.copy()
     coordinates = "io/github/brainfucknow/kevin-maven-modules/1.0.0/kevin-maven-modules-1.0.0"
     entries[coordinates + ".jar"] = plugin
     entries[coordinates + ".pom"] = (HERE / "pom.xml").read_bytes()
     bundle = {"repository/" + name: contents for name, contents in entries.items()}
+    bundle["probe-bootstrap.jar"] = bootstrap
     bundle["THIRD-PARTY-NOTICES.txt"] = (HERE / "THIRD-PARTY-NOTICES.txt").read_bytes()
     bundle["licenses/EPL-2.0.md"] = (HERE / "EPL-2.0.md").read_bytes()
     bundle["licenses/KEVIN-MIT.txt"] = (HERE.parents[3] / "LICENSE").read_bytes()
@@ -75,7 +83,9 @@ def build(maven, repository, output, source_revision):
         "compiler_version": subprocess.check_output(compiler + ["-version"], text=True).strip(),
         "java_version": subprocess.check_output(["java", "-version"],
                                                 stderr=subprocess.STDOUT, text=True).strip(),
-        "compiler_flags": FLAGS,
+        "goal_compiler_flags": FLAGS,
+        "bootstrap_compiler_flags": BOOTSTRAP_FLAGS,
+        "bootstrap_sha256": sha256(bootstrap),
         "maven_api": {name: sha256(data) for name, data in api.items()},
         "source_sha256": {name: sha256((HERE / name).read_bytes()) for name in SOURCES},
         "maven_central": {"https://repo.maven.apache.org/maven2/" + name: sha256(data)

@@ -1,11 +1,12 @@
 # Maven module goal bundle
 
 Kevin ships the ZIP and SHA-256 file in `../resources/kevinjava/` with
-each release. The wrapper seeds those Maven artifacts into its usual
-cache before the first module check. Maven still resolves the project
-model and its dependencies using the caller's settings and mirrors.
-The goal reads the selected project's effective module list without
-running a lifecycle phase.
+each release. The wrapper stages a core extension in a temporary directory.
+The extension uses Maven Resolver to place and register the bundle artifacts
+in the active local repository, including split repositories. Maven resolves
+the project model using the caller's settings and mirrors. The goal reads
+the effective module list of the requested POM without running a lifecycle
+phase. The check inspects the root before Maven applies reactor selection.
 
 To rebuild, use Python 3, OpenJDK 21.0.12.1 and the Maven 3.6.3 binary
 distribution. Place the four files listed in `central.sha256` in a
