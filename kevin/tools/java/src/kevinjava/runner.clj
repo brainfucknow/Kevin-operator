@@ -39,7 +39,11 @@
       (let [log (str (fs/path scratch "probe.log"))
             agent (maven-bundle/stage! scratch)
             args (maven-args (into ["-N" "-l" log maven-bundle/goal] preparation-properties))
-            jvm-options (str (System/getenv "JDK_JAVA_OPTIONS") " -javaagent:\"" agent "\"")
+            agent-option (str "-javaagent:\"" agent "\"")
+            inherited-options (System/getenv "JDK_JAVA_OPTIONS")
+            jvm-options (if (some? inherited-options)
+                          (str inherited-options " " agent-option)
+                          agent-option)
             env (assoc (into {} (System/getenv)) "JDK_JAVA_OPTIONS" jvm-options)
             result (shell/capture "mvn" args {:err :string :env env})]
         (assoc result :log (when (fs/exists? log) (slurp log)))))
