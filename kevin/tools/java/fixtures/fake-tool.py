@@ -5,6 +5,10 @@ name = pathlib.Path(sys.argv[0]).name
 state_file = pathlib.Path(os.environ['KEVINJAVA_FAKE_STATE'])
 s = json.loads(state_file.read_text())
 args = sys.argv[1:]
+maven_main = 'org.codehaus.plexus.classworlds.launcher.Launcher'
+if name == 'java' and maven_main in args:
+    name = 'mvn'
+    args = args[args.index(maven_main)+1:]
 with open(s['log'], 'a') as log:
     log.write(json.dumps({'tool': name, 'args': args, 'cwd': os.getcwd()})+'\n')
 def write(file, text='fixture'):
@@ -18,6 +22,10 @@ if name == 'mvn':
     if '-version' in args: print('Apache Maven fixture'); finish()
     if not any(a in args for a in ['-DskipTests=true','-Dmaven.test.skip=true']):
         print('Maven test execution was not disabled',file=sys.stderr); finish(9)
+    if 'io.github.brainfucknow:kevin-maven-modules:1.0.0:list' in args:
+        modules = '1:Y2hpbGQ=' if s.get('reactor_root') else '0'
+        write(args[args.index('-l')+1], 'kevin-maven-modules-v1='+modules+'\n')
+        finish()
     if 'test-compile' in args:
         if s.get('compile_failure'): print('compilation failed'); finish(1)
         write('target/kevin-java/classpath.txt','')

@@ -1,0 +1,19 @@
+<plugin>
+  <name>Kevin Maven module detection</name>
+  <groupId>io.github.brainfucknow</groupId>
+  <artifactId>kevin-maven-modules</artifactId>
+  <version>1.0.0</version>
+  <goalPrefix>kevin-maven-modules</goalPrefix>
+  <mojos>
+    <mojo>
+      <goal>list</goal>
+      <description>Emit the selected project's effective module list.</description>
+      <requiresProject>true</requiresProject>
+      <implementation>kevin.maven.EffectiveModules</implementation>
+      <language>java</language>
+      <instantiationStrategy>per-lookup</instantiationStrategy>
+      <executionStrategy>once-per-session</executionStrategy>
+      <threadSafe>true</threadSafe>
+    </mojo>
+  </mojos>
+</plugin>

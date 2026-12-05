@@ -1,10 +1,14 @@
 # Java tools
 
 `kevin java` supports Java 17+ (a JDK), JUnit 5, Maven, Git, Bash
-and Babashka. Run it at the Git project root beside a single-module `pom.xml`,
+and Babashka. Use a stock Maven POSIX launcher on PATH. The module check
+was verified with Maven 3.6.3, 3.9.9, and 3.9.14.
+Run Kevin at the Git project root beside a single-module `pom.xml`,
 with production code in `src/main/java` and tests in `src/test/java`.
 Gradle, Maven reactor orchestration, custom source roots and JPMS module-path
-execution are outside this version.
+execution are outside this version. At a Maven reactor root, run Kevin in
+one module directory. This also applies when Maven selects a child from
+the root with `--projects`.
 
 The application declares its own JUnit 5 test dependency. The wrapper leaves
 `pom.xml` unchanged. Maven compiles classes and prepares dependencies with
@@ -24,8 +28,11 @@ kevin java mutate --base main
 
 `tools` installs and checks the pinned quality JARs through `kevin tool`, plus
 JUnit Platform Console 1.10.2 and JaCoCo agent/CLI 0.8.12 from Maven. Runtime
-dependencies and the Maven cache stay in ignored `.kevin/java/`;
-`KEVINJAVA_CACHE` can select a shared project-local cache for mutation workers.
+dependencies and the Maven cache stay in ignored `.kevin/java/`.
+Set `KEVINJAVA_CACHE` to share a cache or supply a populated Maven
+repository under its `m2` directory. Kevin bundles the module check for
+offline use. Maven still needs the project's parent POMs and other model
+dependencies in the cache or in repositories reachable through its settings.
 Test commands obtain missing runner JARs automatically; quality tools require
 `tools` first.
 

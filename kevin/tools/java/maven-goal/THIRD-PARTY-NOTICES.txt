@@ -1,0 +1,10 @@
+The Maven repository in this bundle redistributes four files from
+https://repo.maven.apache.org/maven2/. See PROVENANCE.json for their names,
+source URLs and SHA-256 digests.
+
+Plexus Utils 4.0.1 (JAR and POM) and Plexus 17 (parent POM) are under the
+Apache License, Version 2.0. See licenses/plexus-utils/ for the upstream
+license and notices. Additional notices are retained in the upstream JAR.
+
+JUnit BOM 5.10.2 (POM) is under the Eclipse Public License 2.0.
+The unmodified POM is the corresponding source. See licenses/EPL-2.0.md.
