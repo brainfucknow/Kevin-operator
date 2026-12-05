@@ -30,9 +30,8 @@
 (defn- shell-literal [value]
   (str "'" (str/replace value "'" "'\"'\"'") "'"))
 
-(defn- instrument [launcher agent]
-  (let [source (slurp (str launcher) :encoding "UTF-8")
-        [_ interpreter] (re-find #"\A#![ \t]*(/bin/sh|/usr/bin/sh)[ \t]*\n" source)
+(defn- instrument [source agent]
+  (let [[_ interpreter] (re-find #"\A#![ \t]*(/bin/sh|/usr/bin/sh)[ \t]*\n" source)
         exec (re-matcher java-exec source)]
     (when (and interpreter
                (re-find #"(?m)^CLASSWORLDS_JAR=.+$" source)
@@ -49,7 +48,7 @@
 (defn capture-probe [scratch agent args]
   (let [launcher (fs/absolutize (fs/which "mvn"))
         staged (fs/path scratch "probe-mvn")]
-    (if-let [{:keys [interpreter source]} (instrument launcher agent)]
+    (if-let [{:keys [interpreter source]} (instrument (slurp (str launcher) :encoding "UTF-8") agent)]
       (do
         (spit (str staged) source :encoding "UTF-8")
         ;; Maven uses $0 to resolve symlinks and locate its distribution.

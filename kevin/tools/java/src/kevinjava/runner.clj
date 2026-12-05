@@ -49,19 +49,22 @@
   (re-seq #"(?im)^(?:[^\[\r\n]*\h)?(?:\[(?!(?:TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\])[^\]\r\n]+\]\h+)?\[(?:ERROR|FATAL)\].*|^(?:error|fatal):.*"
           (maven-output output)))
 
+(defn- module-check-error [{:keys [exit out err log]} output]
+  (let [reason (if (zero? exit) "unusable Maven output" (str "Maven exit " exit))
+        details (distinct (mapcat maven-errors [log out err]))]
+    (str "Maven module check failed (" reason "): "
+         (cond
+           (seq details) (str/join "\n" details)
+           (and (not (zero? exit)) (not (str/blank? err))) (maven-output err)
+           (str/blank? (str output err)) "empty output"
+           :else "missing or invalid module list"))))
+
 (defn- check-modules []
-  (let [{:keys [exit out err log]} (probe-modules)
+  (let [{:keys [exit out log] :as probe} (probe-modules)
         output (str/join "\n" [log out])
         modules (when (zero? exit) (maven-model/effective-modules output))]
     (when (nil? modules)
-      (let [reason (if (zero? exit) "unusable Maven output" (str "Maven exit " exit))
-            details (distinct (mapcat maven-errors [log out err]))]
-        (throw (ex-info (str "Maven module check failed (" reason "): "
-                             (cond
-                               (seq details) (str/join "\n" details)
-                               (and (not (zero? exit)) (not (str/blank? err))) (maven-output err)
-                               (str/blank? (str output err)) "empty output"
-                               :else "missing or invalid module list")) {}))))
+      (throw (ex-info (module-check-error probe output) {})))
     (when (seq modules)
       (throw (ex-info "a Maven reactor root is unsupported; run in one module" {})))))
 
