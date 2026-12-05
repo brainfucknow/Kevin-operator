@@ -190,6 +190,31 @@ if mvn --version | grep -q 'Apache Maven 3\.9\.'; then
   JDK_JAVA_OPTIONS=-Dfixture.original=true check interpolated-single 1 '^\$ .* test-compile '
 fi
 
+# The shim must use the caller's JDK and restore the original JAVA_HOME.
+caller_java="$(command -v java)"
+caller_home="$scratch/Caller's JDK"
+mkdir -p "$caller_home/bin"
+cat > "$caller_home/bin/java" <<'SH'
+#!/bin/sh
+[ "$JAVA_HOME" = "$FIXTURE_JAVA_HOME" ] || exit 1
+exec "$FIXTURE_JAVA" -Dfixture.java.home=true "$@"
+SH
+chmod +x "$caller_home/bin/java"
+project set-java-home '<packaging>pom</packaging><profiles><profile><id>java-from-home</id>
+  <activation><property><name>fixture.java.home</name></property></activation>
+  <modules><module>missing</module></modules></profile></profiles>'
+FIXTURE_JAVA="$caller_java" FIXTURE_JAVA_HOME="$caller_home" JAVA_HOME="$caller_home" \
+  check set-java-home 2 'a Maven reactor root is unsupported; run in one module'
+
+project unset-java-home '<packaging>pom</packaging><profiles><profile><id>java-from-path</id>
+  <activation><property><name>!env.JAVA_HOME</name></property></activation>
+  <modules><module>missing</module></modules></profile></profiles>'
+(
+  unset JAVA_HOME
+  check unset-java-home 2 'a Maven reactor root is unsupported; run in one module'
+  test "$failures" -eq 0
+) || failures=$((failures + 1))
+
 project output
 printf '%s\n' -Doutput=target/application-report.xml >> "$scratch/output/.mvn/maven.config"
 # There are no tests. The wrapper must reach preparation without writing a report.

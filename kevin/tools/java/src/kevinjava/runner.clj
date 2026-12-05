@@ -33,18 +33,34 @@
 (defn- maven-output [text]
   (-> (or text "") (str/replace #"\u001b\[[0-9;]*m" "") str/trim))
 
+(defn- shell-literal [value]
+  (str "'" (str/replace value "'" "'\"'\"'") "'"))
+
+(defn- stage-java-home! [scratch agent original-home]
+  (let [bin (fs/create-dirs (fs/path scratch "bin"))
+        shim (fs/path bin "java")]
+    ;; Maven uses the temporary JAVA_HOME to find the shim. The real JVM
+    ;; inherits the caller's JAVA_HOME and JVM options before Maven reads them.
+    (spit (str shim)
+          (str "#!/bin/sh\n"
+               (if (some? original-home)
+                 (str "export JAVA_HOME=" (shell-literal original-home) "\n")
+                 "unset JAVA_HOME\n")
+               "java=java\n"
+               "if [ -n \"$JAVA_HOME\" ]; then java=\"$JAVA_HOME/bin/java\"; fi\n"
+               "exec \"$java\" " (shell-literal (str "-javaagent:" agent)) " \"$@\"\n"))
+    (fs/set-posix-file-permissions shim "rwx------")
+    (str scratch)))
+
 (defn- probe-modules []
   (try
     (fs/with-temp-dir [scratch {:prefix "kevin-maven-"}]
       (let [log (str (fs/path scratch "probe.log"))
             agent (maven-bundle/stage! scratch)
             args (maven-args (into ["-N" "-l" log maven-bundle/goal] preparation-properties))
-            agent-option (str "-javaagent:\"" agent "\"")
-            inherited-options (System/getenv "JDK_JAVA_OPTIONS")
-            jvm-options (if (some? inherited-options)
-                          (str inherited-options " " agent-option)
-                          agent-option)
-            env (assoc (into {} (System/getenv)) "JDK_JAVA_OPTIONS" jvm-options)
+            caller-env (into {} (System/getenv))
+            java-home (stage-java-home! scratch agent (get caller-env "JAVA_HOME"))
+            env (assoc caller-env "JAVA_HOME" java-home)
             result (shell/capture "mvn" args {:err :string :env env})]
         (assoc result :log (when (fs/exists? log) (slurp log)))))
     (catch Exception e
