@@ -245,6 +245,19 @@ if mvn --version | grep -q 'Apache Maven 3\.9\.'; then
   fi
 fi
 
+# Reject unrecognized launchers before running any of their code.
+project unknown-launcher "$reactor"
+mkdir "$scratch/unknown-bin"
+cat > "$scratch/unknown-bin/mvn" <<'SH'
+#!/bin/sh
+echo unexpected > caller.log
+exit 1
+SH
+chmod +x "$scratch/unknown-bin/mvn"
+printf '%s\n' 'existing caller log' > "$scratch/unknown-launcher/caller.log"
+PATH="$scratch/unknown-bin:$PATH" check unknown-launcher 2 'unsupported Maven launcher'
+test "$(cat "$scratch/unknown-launcher/caller.log")" = 'existing caller log'
+
 project output
 printf '%s\n' -Doutput=target/application-report.xml >> "$scratch/output/.mvn/maven.config"
 # There are no tests. The wrapper must reach preparation without writing a report.

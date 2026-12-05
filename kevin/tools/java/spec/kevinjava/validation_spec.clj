@@ -4,6 +4,7 @@
             [speclj.core :refer :all]
             [kevincore.shell :as shell]
             [kevinjava.maven-bundle :as maven-bundle]
+            [kevinjava.maven-launcher :as maven-launcher]
             [kevinjava.runner :as runner]))
 
 (defn- log-argument [args]
@@ -25,7 +26,10 @@
 (def ^:private single-module (model-result "0"))
 
 (describe "Java project validation"
-  (around [example] (with-redefs [maven-bundle/stage! (constantly "probe-agent.jar")] (example)))
+  (around [example]
+    (with-redefs [maven-bundle/stage! (constantly "probe-agent.jar")
+                  maven-launcher/capture-probe (fn [_ _ args] (shell/capture "mvn" args {:err :string}))]
+      (example)))
   (with project (str (fs/create-temp-dir {:dir (fs/create-dirs "tmp") :prefix "validation-spec"})))
   (after (fs/delete-tree @project))
   (it "rejects a missing POM before launching processes"

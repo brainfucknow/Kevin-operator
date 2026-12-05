@@ -5,6 +5,10 @@ name = pathlib.Path(sys.argv[0]).name
 state_file = pathlib.Path(os.environ['KEVINJAVA_FAKE_STATE'])
 s = json.loads(state_file.read_text())
 args = sys.argv[1:]
+maven_main = 'org.codehaus.plexus.classworlds.launcher.Launcher'
+if name == 'java' and maven_main in args:
+    name = 'mvn'
+    args = args[args.index(maven_main)+1:]
 with open(s['log'], 'a') as log:
     log.write(json.dumps({'tool': name, 'args': args, 'cwd': os.getcwd()})+'\n')
 def write(file, text='fixture'):

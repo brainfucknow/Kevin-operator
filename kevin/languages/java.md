@@ -1,7 +1,9 @@
 # Java tools
 
 `kevin java` supports Java 17+ (a JDK), JUnit 5, Maven, Git, Bash
-and Babashka. Run it at the Git project root beside a single-module `pom.xml`,
+and Babashka. Use a stock Maven POSIX launcher on PATH. The module check
+was verified with Maven 3.6.3, 3.9.9, and 3.9.14.
+Run Kevin at the Git project root beside a single-module `pom.xml`,
 with production code in `src/main/java` and tests in `src/test/java`.
 Gradle, Maven reactor orchestration, custom source roots and JPMS module-path
 execution are outside this version. At a Maven reactor root, run Kevin in

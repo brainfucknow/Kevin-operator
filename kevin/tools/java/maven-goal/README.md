@@ -2,9 +2,9 @@
 
 Kevin ships the ZIP and SHA-256 file in `../resources/kevinjava/` with
 each release. The wrapper stages a core extension in a temporary directory.
-The Maven shell launcher selects a temporary Java shim. The shim restores
-the caller's JAVA_HOME and passes the agent as a JVM argument. This keeps
-the caller's environment available during Maven CLI interpolation.
+Kevin checks the stock Maven POSIX launcher and stages a private copy.
+The copy passes the probe agent to Java after Maven processes startup
+files and selects Java. It uses the original launcher path and environment.
 The agent adds the extension to a copy of Maven's Classworlds configuration.
 The probe launcher restores the original configuration property before Maven
 reads the model and routes probe output to a private log.
