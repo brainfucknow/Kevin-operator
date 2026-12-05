@@ -150,6 +150,29 @@ fi
 check caller-extension 2 'a Maven reactor root is unsupported; run in one module'
 check exposed-extension-path 2 'a Maven reactor root is unsupported; run in one module'
 
+# Maven exposes the Java launcher's environment as model properties.
+project absent-probe-env '<packaging>pom</packaging><profiles><profile><id>env-absent</id>
+  <activation><property><name>!env.JDK_JAVA_OPTIONS</name></property></activation>
+  <modules><module>missing</module></modules></profile></profiles>'
+(
+  unset JDK_JAVA_OPTIONS
+  check absent-probe-env 2 'a Maven reactor root is unsupported; run in one module'
+  test "$failures" -eq 0
+) || failures=$((failures + 1))
+
+project inherited-probe-env '<packaging>pom</packaging><profiles><profile><id>env-inherited</id>
+  <activation><property><name>env.JDK_JAVA_OPTIONS</name><value>-Dfixture.original=true</value></property></activation>
+  <modules><module>missing</module></modules></profile></profiles>'
+JDK_JAVA_OPTIONS=-Dfixture.original=true \
+  check inherited-probe-env 2 'a Maven reactor root is unsupported; run in one module'
+
+project overridden-probe-env '<packaging>pom</packaging><profiles><profile><id>env-overridden</id>
+  <activation><property><name>env.JDK_JAVA_OPTIONS</name><value>maven-override</value></property></activation>
+  <modules><module>missing</module></modules></profile></profiles>'
+printf '%s\n' -Denv.JDK_JAVA_OPTIONS=maven-override >> "$scratch/overridden-probe-env/.mvn/maven.config"
+JDK_JAVA_OPTIONS=-Dfixture.original=true \
+  check overridden-probe-env 2 'a Maven reactor root is unsupported; run in one module'
+
 project output
 printf '%s\n' -Doutput=target/application-report.xml >> "$scratch/output/.mvn/maven.config"
 # There are no tests. The wrapper must reach preparation without writing a report.
