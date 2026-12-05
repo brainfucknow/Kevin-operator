@@ -5,7 +5,9 @@ each release. The wrapper stages a core extension in a temporary directory.
 A Java agent adds it to a copy of Maven's Classworlds configuration. The
 probe launcher restores the original configuration property before Maven
 reads the model. It routes probe output to a private log and leaves the
-caller's extension classpath available to Maven.
+caller's extension classpath available to Maven. An event spy restores
+the original Java options environment property before Maven reads
+settings and profiles.
 
 The extension uses Maven Resolver to place and register the bundle artifacts
 in the active local repository, including split repositories. Maven resolves
