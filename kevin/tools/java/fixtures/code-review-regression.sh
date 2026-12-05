@@ -46,6 +46,50 @@ project artifact "$reactor"
 printf '%s\n' -Dartifact=org.junit.jupiter:junit-jupiter:5.10.2 >> "$scratch/artifact/.mvn/maven.config"
 check artifact 2 'a Maven reactor root is unsupported; run in one module'
 
+# Nonrecursive module detection must classify the root before child selection.
+for name in selected-child selected-missing-child; do
+  project "$name" "$reactor"
+  printf '%s\n' --projects=missing >> "$scratch/$name/.mvn/maven.config"
+done
+mkdir "$scratch/selected-child/missing"
+cat > "$scratch/selected-child/missing/pom.xml" <<'POM'
+<project><modelVersion>4.0.0</modelVersion>
+<groupId>kevin.fixture</groupId><artifactId>missing</artifactId><version>1</version>
+</project>
+POM
+check selected-child 2 'a Maven reactor root is unsupported; run in one module'
+check selected-missing-child 2 'a Maven reactor root is unsupported; run in one module'
+
+if mvn --version | grep -q 'Apache Maven 3\.9\.'; then
+  project inherited-log '<packaging>pom</packaging><profiles><profile><id>reactor</id>
+    <modules><module>missing</module></modules></profile></profiles>'
+  printf '%s\n' --log-file=config.log >> "$scratch/inherited-log/.mvn/maven.config"
+  printf '%s\n' 'existing caller log' > "$scratch/inherited-log/caller.log"
+  printf '%s\n' 'existing config log' > "$scratch/inherited-log/config.log"
+  MAVEN_ARGS='--offline --log-file=caller.log -Preactor' \
+    check inherited-log 2 'a Maven reactor root is unsupported; run in one module'
+  for log in caller config; do
+    if [ "$(cat "$scratch/inherited-log/$log.log")" != "existing $log log" ]; then
+      printf 'inherited-log: %s.log changed during the probe\n' "$log" >&2
+      failures=$((failures + 1))
+    fi
+  done
+
+  for layout in default custom; do
+    project "split-$layout" "$reactor"
+    if [ "$layout" = default ]; then
+      printf '%s\n' -Daether.enhancedLocalRepository.split=true \
+        >> "$scratch/split-$layout/.mvn/maven.config"
+      KEVINJAVA_CACHE="$scratch/split cache $layout" \
+        check "split-$layout" 2 'a Maven reactor root is unsupported; run in one module'
+    else
+      KEVINJAVA_CACHE="$scratch/split cache $layout" \
+        MAVEN_ARGS='-Daether.enhancedLocalRepository.split=true -Daether.enhancedLocalRepository.localPrefix=local-builds' \
+        check "split-$layout" 2 'a Maven reactor root is unsupported; run in one module'
+    fi
+  done
+fi
+
 project output
 printf '%s\n' -Doutput=target/application-report.xml >> "$scratch/output/.mvn/maven.config"
 # There are no tests. The wrapper must reach preparation without writing a report.
