@@ -76,19 +76,76 @@ if mvn --version | grep -q 'Apache Maven 3\.9\.'; then
   done
 
   for layout in default custom; do
+    split_cache="$scratch/split cache $layout"
     project "split-$layout" "$reactor"
     if [ "$layout" = default ]; then
+      installed=installed
       printf '%s\n' -Daether.enhancedLocalRepository.split=true \
         >> "$scratch/split-$layout/.mvn/maven.config"
-      KEVINJAVA_CACHE="$scratch/split cache $layout" \
+      KEVINJAVA_CACHE="$split_cache" \
         check "split-$layout" 2 'a Maven reactor root is unsupported; run in one module'
     else
-      KEVINJAVA_CACHE="$scratch/split cache $layout" \
+      installed=local-builds/releases
+      printf '%s\n' -Daether.enhancedLocalRepository.splitLocal=true \
+        >> "$scratch/split-$layout/.mvn/maven.config"
+      KEVINJAVA_CACHE="$split_cache" \
         MAVEN_ARGS='-Daether.enhancedLocalRepository.split=true -Daether.enhancedLocalRepository.localPrefix=local-builds' \
         check "split-$layout" 2 'a Maven reactor root is unsupported; run in one module'
     fi
+    if [ ! -f "$split_cache/m2/$installed/org/codehaus/plexus/plexus-utils/4.0.1/plexus-utils-4.0.1.jar" ] ||
+       [ -e "$split_cache/m2/org" ]; then
+      printf 'split-%s: artifacts did not land under %s\n' "$layout" "$installed" >&2
+      failures=$((failures + 1))
+    fi
   done
 fi
+
+# Maven must load the caller's extension and retain its exact profile-visible value.
+maven_home="$(mvn --version | sed -n 's/^Maven home: //p')"
+caller="$scratch/caller extension"
+mkdir -p "$caller/classes/META-INF/plexus"
+cat > "$caller/CallerExtension.java" <<'JAVA'
+package fixture;
+
+import org.apache.maven.AbstractMavenLifecycleParticipant;
+import org.apache.maven.execution.MavenSession;
+
+public final class CallerExtension extends AbstractMavenLifecycleParticipant {
+    @Override
+    public void afterSessionStart(MavenSession session) {
+        String path = session.getUserProperties().getProperty("maven.ext.class.path");
+        if (path != null && (path.endsWith("/caller extension/caller.jar") || path.equals("./caller.jar"))) {
+            session.getUserProperties().setProperty("fixture.extension.enabled", "true");
+        }
+    }
+}
+JAVA
+cat > "$caller/classes/META-INF/plexus/components.xml" <<'XML'
+<component-set><components><component>
+  <role>org.apache.maven.AbstractMavenLifecycleParticipant</role>
+  <role-hint>fixture-caller</role-hint>
+  <implementation>fixture.CallerExtension</implementation>
+</component></components></component-set>
+XML
+javac -cp "$maven_home/lib/*" -d "$caller/classes" "$caller/CallerExtension.java"
+jar cf "$caller/caller.jar" -C "$caller/classes" .
+project caller-extension '<packaging>pom</packaging><profiles><profile><id>caller-extension</id>
+  <activation><property><name>fixture.extension.enabled</name></property></activation>
+  <modules><module>missing</module></modules></profile></profiles>'
+project exposed-extension-path '<packaging>pom</packaging><profiles><profile><id>unspecified-extension</id>
+  <activation><property><name>!maven.ext.class.path</name></property></activation>
+  <modules><module>missing</module></modules></profile></profiles>'
+maven_config="$scratch/caller-extension/.mvn/maven.config"
+if mvn --version | grep -q 'Apache Maven 3\.9\.'; then
+  printf '%s\n' "-Dmaven.ext.class.path=$caller/caller.jar" >> "$maven_config"
+else
+  # Maven 3.6.3 tokenizes Maven config on whitespace. Use a relative path
+  # without spaces there, while exercising the same caller extension.
+  cp "$caller/caller.jar" "$scratch/caller-extension/caller.jar"
+  printf '%s\n' -Dmaven.ext.class.path=./caller.jar >> "$maven_config"
+fi
+check caller-extension 2 'a Maven reactor root is unsupported; run in one module'
+check exposed-extension-path 2 'a Maven reactor root is unsupported; run in one module'
 
 project output
 printf '%s\n' -Doutput=target/application-report.xml >> "$scratch/output/.mvn/maven.config"
@@ -140,7 +197,14 @@ second=$!
 wait "$first"
 wait "$second"
 # A later invocation restores a missing file in a partially populated cache.
-rm "$KEVINJAVA_CACHE/m2/io/github/brainfucknow/kevin-maven-modules/1.0.0/kevin-maven-modules-1.0.0.jar"
+artifact_jar="$KEVINJAVA_CACHE/m2/io/github/brainfucknow/kevin-maven-modules/1.0.0/kevin-maven-modules-1.0.0.jar"
+rm "$artifact_jar"
+check concurrent-a 2 'a Maven reactor root is unsupported'
+test -f "$artifact_jar"
+printf '%s\n' 'existing artifact' > "$artifact_jar"
+check concurrent-a 2 'Maven cache artifact differs from the release bundle'
+test "$(cat "$artifact_jar")" = 'existing artifact'
+rm "$artifact_jar"
 check concurrent-a 2 'a Maven reactor root is unsupported'
 
 test "$failures" -eq 0
