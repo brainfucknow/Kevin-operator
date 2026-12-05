@@ -10,7 +10,7 @@ re-implementing their rules in `kevin cs`.
 
 | Constitution tool | Command | Behind it |
 |---|---|---|
-| Startup tools | `kevin cs tools` | A check that `dotnet`, `node`, and `npx` are on PATH, `dotnet tool restore` (the pinned dotnet-coverage and dotnet-stryker), then `npx --yes jscpd@4 --version`. It installs nothing and writes no tool manifest. |
+| Startup tools | `kevin cs tools` | A check that `dotnet`, `node`, and `npx` are on PATH, `dotnet tool restore` (the pinned dotnet-coverage, dotnet-stryker and dotnet-metrics), then `npx --yes jscpd@4 --version`. It installs nothing and writes no tool manifest. |
 | Unit and acceptance tests | `kevin cs test [dotnet test args]` | `dotnet test --filter Category!=Property`. |
 | Property tests | `kevin cs property` | `dotnet test --filter Category=Property`. |
 | Coverage | `kevin cs coverage [--include-test-assemblies] [dotnet test args]` | Check the dotnet-coverage pin, select projects, and replace earlier reports under `tmp/coverage/`. Restore and evaluate each selected project with MSBuild. Warn if a restore fails and skip that evaluation. Collect a Cobertura report per run in `tmp/coverage/run-<i>/`. Exit 2 for an empty selection or a test-only selection without the opt-in. Exit 1 for a test run status other than 0 or 8 (MTP: zero tests ran). |
@@ -40,6 +40,30 @@ its last coverable line changed.
 
 Mutation must be differential: use `kevin cs mutate` without `--all`, so Stryker
 mutates only files changed since the base branch.
+
+## Code metrics
+
+`kevin cs metrics [dotnet-metrics args]` runs `dotnet dotnet-metrics` from
+[dotnet-metrics](https://github.com/brainfucknow/dotnet-metrics) in the
+current directory. It analyzes the whole existing project, not the task's
+changes. It is not a gate.
+
+- It passes every argument on unchanged and in order, `--help` included.
+  With none, it prints the Markdown report of the current directory, git
+  history included. `kevin cs metrics --help` lists the tool's options.
+- `kevin cs`, `kevin fs` and `kevin vb` give the same report. It covers the
+  `.cs`, `.fs` and `.vb` files together.
+- First it checks the pin of `brainfucknow.dotnetmetrics` and the probe
+  `dotnet dotnet-metrics --help`, as `mutate` does for Stryker, and exits 2
+  when either fails. The operator pins it, as for Stryker:
+  `dotnet tool install Brainfucknow.DotnetMetrics --version <version>` in the
+  root manifest, then commits the manifest.
+- Stdout, stderr and the exit status are those of dotnet-metrics. A report
+  with findings exits 0. The command writes no file of its own; the tool
+  writes the output file you name and does not create its directory.
+
+The `dotnet-metrics` skill of the Kevin plugin runs this command and reports
+what the code needs first.
 
 ## .NET project selection
 

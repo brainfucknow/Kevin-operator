@@ -205,7 +205,9 @@
   "{\"version\":1,\"isRoot\":true,\"tools\":{\"dotnet-stryker\":{\"version\":\"4.16.0\",\"commands\":[\"dotnet-stryker\"]}}}\n")
 
 (def fake-dotnet
-  "The fake dotnet. `dotnet-coverage collect` copies FAKE_COVERAGE to its -o file
+  "The fake dotnet. `dotnet-metrics` prints one `report:<arg>` line per argument and
+  a line on stderr, then exits FAKE_METRICS_EXIT; `dotnet-metrics --help`, the pin
+  probe, prints nothing and exits FAKE_METRICS_PROBE_EXIT. `dotnet-coverage collect` copies FAKE_COVERAGE to its -o file
   (into a directory kevin must have created) and exits with the wrapped command's
   status; `restore <project>` fails for the projects in FAKE_RESTORE_FAILS and a
   bare `restore` exits FAKE_BARE_RESTORE_EXIT; `msbuild` reads FAKE_TEST_PROJECTS,
@@ -221,6 +223,8 @@
        "fi\n"
        "if [ \"$1 $2\" = 'stryker --help' ]; then exit ${FAKE_STRYKER_EXIT:-0}; fi\n"
        "if [ \"$1 $2\" = 'dotnet-coverage --version' ]; then exit ${FAKE_COVERAGE_TOOL_EXIT:-0}; fi\n"
+       "if [ \"$1 $2\" = 'dotnet-metrics --help' ]; then exit ${FAKE_METRICS_PROBE_EXIT:-0}; fi\n"
+       "if [ \"$1\" = dotnet-metrics ]; then shift; printf 'report:%s\\n' \"$@\"; printf 'metrics stderr\\n' >&2; exit ${FAKE_METRICS_EXIT:-0}; fi\n"
        "if [ \"$1\" = restore ] && [ -z \"$2\" ]; then exit ${FAKE_BARE_RESTORE_EXIT:-0}; fi\n"
        "if [ \"$1\" = restore ]; then case \",$FAKE_RESTORE_FAILS,\" in *\",$2,\"*) exit 1;; esac; exit 0; fi\n"
        "for pair in ${FAKE_PROJECT_EXITS//,/ }; do if [ \"$2\" = \"${pair%%=*}\" ]; then exit \"${pair#*=}\"; fi; done\n"

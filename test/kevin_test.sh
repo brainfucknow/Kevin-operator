@@ -1100,6 +1100,7 @@ for marketplace in .claude-plugin/marketplace.json .agents/plugins/marketplace.j
     "$(bb -e '(mapv :name (:plugins (cheshire.core/parse-string (slurp (first *command-line-args*)) true)))' "$HERE/$marketplace")" '["kevin"]'
 done
 [ -f "$HERE/skills/swarm/SKILL.md" ] && pass "the plugin ships the swarm skill" || fail "the plugin has no skills/swarm/SKILL.md"
+[ -f "$HERE/skills/dotnet-metrics/SKILL.md" ] && pass "the plugin ships the dotnet-metrics skill" || fail "the plugin has no skills/dotnet-metrics/SKILL.md"
 
 # option-like free arguments of new/ask/answer/reject (issue #122)
 opt="$(kevin new "Option probe" -m x)"
