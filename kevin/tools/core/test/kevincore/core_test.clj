@@ -266,3 +266,19 @@
       (is (nil? @seen))
       (is (= 7 (main false "run" "--help")))
       (is (= {:help true} (:opts @seen))))))
+
+(deftest pass-through-commands-receive-their-words-unparsed
+  (let [seen (atom nil)
+        spec {:usage "usage: x" :help-option? true
+              :option-spec {:coerce {:min-tokens :long :help :boolean} :alias {:h :help}}
+              :commands {"pass" (fn [call] (reset! seen call) 3)}
+              :pass-through #{"pass"}}
+        main (fn [& argv] (let [result (volatile! nil)] (with-out-str (vreset! result (command/main spec (vec argv)))) @result))]
+    (is (= 3 (main "pass" "--help")))
+    (is (= {:args ["--help"]} @seen) "--help reaches the command")
+    (is (= 3 (main "pass" "-h" "--min-tokens" "many" "--" "x")))
+    (is (= {:args ["-h" "--min-tokens" "many" "--" "x"]} @seen) "no option is parsed or coerced")))
+
+(deftest a-pass-through-name-without-a-command-is-unknown
+  (let [spec {:usage "usage: x" :commands {} :option-spec {} :pass-through #{"gone"}}]
+    (is (thrown-with-msg? Exception #"unknown command 'gone'" (command/main spec ["gone" "x"])))))

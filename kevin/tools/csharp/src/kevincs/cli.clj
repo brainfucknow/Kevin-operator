@@ -56,6 +56,11 @@
                                     (str "Stryker on changed files (--since); exit 1 on survivors;
                               needs dotnet-stryker pinned in a committed tool manifest
                               at the repository root")) "
+  metrics [dotnet-metrics args]
+                              dotnet dotnet-metrics on the whole existing project, every
+                              argument passed on; prints its report and keeps its exit status;
+                              not a gate; needs brainfucknow.dotnetmetrics pinned in a
+                              committed tool manifest at the repository root
 
 Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, or master."))
 
@@ -334,13 +339,21 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
       (not (shell/exists? report-path)) (throw (outcome/usage-error (str report-path " not found")))
       :else (shell/emit (stryker/review (stryker/parse-mutants (shell/read-json report-path)))))))
 
+(defn- cmd-metrics
+  "dotnet-metrics with the caller's words; prints only what the tool prints."
+  [{:keys [args]}]
+  (binding [shell/*echo* false]
+    (require-pinned-tool pin/dotnet-metrics)
+    (shell/run "dotnet" (into ["dotnet-metrics"] args))))
+
 (def ^:private commands
   {"tools" cmd-tools "test" cmd-test "property" cmd-property "coverage" cmd-coverage
-   "crap" cmd-crap "dry" cmd-dry "mutate" cmd-mutate})
+   "crap" cmd-crap "dry" cmd-dry "mutate" cmd-mutate "metrics" cmd-metrics})
 
 (defn main
   ([argv]
-   (command/main {:usage (usage) :commands commands :option-spec option-spec :help-option? true} argv))
+   (command/main {:usage (usage) :commands commands :option-spec option-spec :help-option? true
+                  :pass-through #{"metrics"}} argv))
   ([language argv]
    (binding [*language* (get languages language)]
      (main argv))))

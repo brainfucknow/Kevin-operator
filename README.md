@@ -67,9 +67,11 @@ the tool sources. A project commits only its configuration.
 | Copilot CLI | `.github/plugin/plugin.json` | `.github/plugin/marketplace.json` |
 | Mistral Vibe | `plugin.json` (Agent Plugins 1.0, at the plugin root) | `~/.vibe/plugins/kevin` or `./.vibe/plugins/kevin` |
 
-All four load `skills/swarm/SKILL.md` and `ai.mistral.vibe/agents` is the Vibe
-extension. Start with `/kevin:swarm <feature request>` in Claude Code or
-Mistral Vibe, `$swarm` in Codex, or `/swarm` in Copilot. In Vibe run
+All four load `skills/swarm/SKILL.md` and `skills/dotnet-metrics/SKILL.md`,
+and `ai.mistral.vibe/agents` is the Vibe extension. Start with
+`/kevin:swarm <feature request>` in Claude Code or Mistral Vibe, `$swarm` in
+Codex, or `/swarm` in Copilot. The `dotnet-metrics` skill analyzes existing
+C#, F# and VB.NET code and reports what it needs first. In Vibe run
 `/reload-plugins` after installing or updating the plugin.
 
 ### Project files

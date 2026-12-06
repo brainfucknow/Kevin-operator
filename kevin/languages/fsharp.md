@@ -17,6 +17,7 @@ no coverage package, on VSTest or Microsoft.Testing.Platform.
 | `crap [--all] [--base REF] [--report DIR] [--no-executable-code PATH ...]` | Compiled `.fs` methods using dotnet-coverage's complexity, line coverage and coverable source span. CRAP = complexity² × (1 − coverage)³ + complexity; fail above 10. Missing or unusable method data is an input error. |
 | `dry [--all] [--base REF] [--min-tokens N] [--report-only]` | `jscpd@4 --format fsharp`; report clones touching changed `.fs` lines in `tmp/jscpd/`. `--report-only` reuses the last report; new runs discard it first. |
 | `mutate` | Unsupported: exit 2. Stryker.NET supports C#; there is no F# mutation or scan/count mode. |
+| `metrics [dotnet-metrics args]` | The C# `metrics` (see [C#](csharp.md#code-metrics)): dotnet-metrics on the whole existing project. Not a gate. |
 
 ## Property tests in Expecto projects
 

@@ -14,6 +14,10 @@
   "The pin `coverage` needs."
   {:package "dotnet-coverage" :probe ["dotnet-coverage" "--version"] :restored "dotnet-coverage"})
 
+(def dotnet-metrics
+  "The pin `metrics` needs; dotnet tool list prints the package id in lower case."
+  {:package "brainfucknow.dotnetmetrics" :probe ["dotnet-metrics" "--help"] :restored "dotnet-metrics"})
+
 (defn list-args [{:keys [package]}]
   ["tool" "list" "--local" package "--format" "json"])
 

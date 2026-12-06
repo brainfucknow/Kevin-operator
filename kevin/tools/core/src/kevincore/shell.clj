@@ -12,6 +12,10 @@
   process's own working directory."
   nil)
 
+(def ^:dynamic *echo*
+  "Whether a launched command line is printed on stdout first."
+  true)
+
 (defn in-dir
   "`path` resolved against *dir*, or unchanged when there is none."
   [path]
@@ -32,11 +36,12 @@
   (spit (in-dir path) content))
 
 (defn- launch
-  "Prints the command line, then runs it with the process `options`; its
-  :extra-env assignments print ahead of the command."
+  "Prints the command line unless *echo* is off, then runs it with the process
+  `options`; its :extra-env assignments print ahead of the command."
   [options command args]
-  (let [env (map (fn [[k v]] (str k "=" v)) (:extra-env options))]
-    (println (str "$ " (str/join " " (concat env (cons command args))))))
+  (when *echo*
+    (let [env (map (fn [[k v]] (str k "=" v)) (:extra-env options))]
+      (println (str "$ " (str/join " " (concat env (cons command args)))))))
   (try
     (apply p/shell (merge {:continue true :dir *dir*} options) command args)
     (catch java.io.IOException e

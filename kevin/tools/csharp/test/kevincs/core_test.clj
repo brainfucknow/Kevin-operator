@@ -154,9 +154,9 @@
   (apply p/shell {:dir *repo* :out :string :err :string} "git" args))
 
 (defn- fake-launch
-  "Prints the command line, then runs `command` from the fake tools in *bin* with `env` for the fakes."
+  "Prints the command line unless shell/*echo* is off, then runs `command` from the fake tools in *bin* with `env` for the fakes."
   [env command args]
-  (println (str "$ " (str/join " " (cons command args))))
+  (when shell/*echo* (println (str "$ " (str/join " " (cons command args)))))
   (apply p/shell {:dir *repo* :out :string :err :string :continue true :extra-env env}
          (str (fs/path *bin* command)) args))
 
@@ -209,7 +209,9 @@
   (into a directory kevin must have created) and exits with the wrapped command's
   status; `restore <project>` fails for the projects in FAKE_RESTORE_FAILS and a
   bare `restore` exits FAKE_BARE_RESTORE_EXIT; `msbuild` reads FAKE_TEST_PROJECTS,
-  FAKE_MTP_PROJECTS and FAKE_ASSEMBLY_NAMES (project=name; else the file name)."
+  FAKE_MTP_PROJECTS and FAKE_ASSEMBLY_NAMES (project=name; else the file name). `dotnet-metrics` echoes
+  its arguments as `report:<arg>` lines and exits FAKE_METRICS_EXIT; its `--help`
+  probe exits FAKE_METRICS_PROBE_EXIT."
   (str "#!/usr/bin/env bash\n"
        "if [ -n \"$FAKE_DOTNET_LOG\" ]; then (IFS=$'\\t'; printf '%s\\n' \"$*\") >> \"$FAKE_DOTNET_LOG\"; fi\n"
        "if [ \"$1 $2\" = \"$FAKE_FAIL_STEP\" ]; then exit 7; fi\n"
@@ -221,6 +223,8 @@
        "fi\n"
        "if [ \"$1 $2\" = 'stryker --help' ]; then exit ${FAKE_STRYKER_EXIT:-0}; fi\n"
        "if [ \"$1 $2\" = 'dotnet-coverage --version' ]; then exit ${FAKE_COVERAGE_TOOL_EXIT:-0}; fi\n"
+       "if [ \"$1 $2\" = 'dotnet-metrics --help' ]; then exit ${FAKE_METRICS_PROBE_EXIT:-0}; fi\n"
+       "if [ \"$1\" = dotnet-metrics ]; then shift; printf 'report:%s\\n' \"$@\"; printf 'metrics stderr\\n' >&2; exit ${FAKE_METRICS_EXIT:-0}; fi\n"
        "if [ \"$1\" = restore ] && [ -z \"$2\" ]; then exit ${FAKE_BARE_RESTORE_EXIT:-0}; fi\n"
        "if [ \"$1\" = restore ]; then case \",$FAKE_RESTORE_FAILS,\" in *\",$2,\"*) exit 1;; esac; exit 0; fi\n"
        "for pair in ${FAKE_PROJECT_EXITS//,/ }; do if [ \"$2\" = \"${pair%%=*}\" ]; then exit \"${pair#*=}\"; fi; done\n"
