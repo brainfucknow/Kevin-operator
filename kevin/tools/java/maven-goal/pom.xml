@@ -1,0 +1,21 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.github.brainfucknow</groupId>
+  <artifactId>kevin-maven-modules</artifactId>
+  <version>1.0.0</version>
+  <packaging>maven-plugin</packaging>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://opensource.org/license/mit</url>
+    </license>
+  </licenses>
+  <dependencies>
+    <!-- Pin the compatibility library Maven 3 otherwise adds as plexus-utils:1.1. -->
+    <dependency>
+      <groupId>org.codehaus.plexus</groupId>
+      <artifactId>plexus-utils</artifactId>
+      <version>4.0.1</version>
+    </dependency>
+  </dependencies>
+</project>

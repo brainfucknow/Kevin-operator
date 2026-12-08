@@ -68,14 +68,18 @@
         log (str (fs/path dir "calls.jsonl"))
         state (str (fs/path dir "state.json"))
         _ (doseq [p [repo bin system]] (fs/create-dirs p))
-        _ (doseq [cmd ["bash" "sh" "bb" "cat" "dirname" "mkdir" "cp" "basename" "touch" "grep" "tail" "chmod" "env"]]
+        _ (doseq [cmd ["bash" "sh" "bb" "cat" "dirname" "mkdir" "cp" "basename" "touch" "grep" "tail" "chmod" "env" "uname" "tr"]]
             (fs/create-sym-link (fs/path system cmd) (fs/which cmd)))
         world {:dir dir :repo repo :bin bin :log log :state state
-               :env {"PATH" (str bin ":" system) "KEVINJAVA_FAKE_STATE" state "GIT_CONFIG_NOSYSTEM" "1"}}
+               :env {"PATH" (str bin ":" system) "KEVINJAVA_FAKE_STATE" state "GIT_CONFIG_NOSYSTEM" "1"
+                     "JAVA_HOME" dir "MAVEN_SKIP_RC" "1"}}
         _ (spit state (json/generate-string {:log log :real_git (str (fs/which "git"))}))
         upstream (upstreams world)]
-    (doseq [cmd ["java" "mvn" "git"]]
+    (doseq [cmd ["java" "git"]]
       (fs/create-sym-link (fs/path bin cmd) (fs/path fixtures "fake-tool.py")))
+    (let [launcher (fs/path bin "mvn")]
+      (fs/copy (fs/real-path (fs/which "mvn")) launcher)
+      (fs/set-posix-file-permissions launcher "rwx------"))
     (configure world {:upstreams upstream})
     (git world "init" "-q" "--initial-branch=main")
     (git world "config" "user.name" "Fixture")
@@ -151,7 +155,7 @@
                                       "no pom.xml" (fs/delete (fs/path (:repo w) "pom.xml"))
                                       "Java older than 17" (configure w {:old_java true})
                                       "no Maven executable" (fs/delete (fs/path (:bin w) "mvn"))
-                                      "a Maven reactor root" (write (fs/path (:repo w) "pom.xml") "<project><modules><module>child</module></modules></project>")) w)]
+                                      "a Maven reactor root" (configure w {:reactor_root true})) w)]
    [#"I run kevin-java with \"(.+)\"(?: in that project)?" java]
    [#"the exit status is (\d+)" (fn [w n] (expect-status w (parse-long n)))]
    [#"the exit status is nonzero" (fn [w] (check (not (zero? (get-in w [:result :exit]))) "expected failure") w)]

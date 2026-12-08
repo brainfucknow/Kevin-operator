@@ -54,10 +54,12 @@
   ([command args env] (:exit (launch (if env {:extra-env env} {}) command args))))
 
 (defn capture
-  "Runs a tool with its stdout kept rather than shown and its stderr streamed;
-  returns its exit status and stdout."
-  [command args]
-  (select-keys (launch {:out :string} command args) [:exit :out]))
+  "Returns the tool's exit status and captured stdout.
+  Stderr streams by default. Pass `:err :string` to capture it."
+  ([command args]
+   (select-keys (launch {:out :string} command args) [:exit :out]))
+  ([command args options]
+   (select-keys (launch (assoc options :out :string) command args) [:exit :out :err])))
 
 (defn warn
   "Prints a warning on stderr, prefixed with the tool name."

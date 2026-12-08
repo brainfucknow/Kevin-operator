@@ -1,0 +1,9 @@
+<component-set>
+  <components>
+    <component>
+      <role>org.apache.maven.AbstractMavenLifecycleParticipant</role>
+      <role-hint>kevin-module-probe</role-hint>
+      <implementation>kevin.maven.ProbeBootstrap</implementation>
+    </component>
+  </components>
+</component-set>
