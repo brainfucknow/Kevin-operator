@@ -17,8 +17,8 @@
   - `Dependency audit absent: <reason>`
 - The architect, hardener, and QA own property-test verification for affected behavior; keep it separate from normal unit, coverage, and mutation runs.
 - `kevin finish` runs the kevin property suite (`bb --config kevin/tools/kevin/bb.edn property`) on every task's merge candidate through `kevin/verify.conf`.
-- Security code scanner absent for `kevin/workflows/`: no Python scanner is installed in this project; the kevin tools cover the Clojure code.
-- Dependency audit absent for `kevin/workflows/`: its Python dependencies are pinned in `kevin/workflows/uv.lock`; no audit tool is configured.
+- Verify `kevin/workflows/` with `kevin py test`, `kevin py coverage`, `kevin py crap`, `kevin py dry` and `kevin py mutate`, run in `kevin/workflows`. Scan it and audit its dependencies as the [Python guide](languages/python.md#scan-source-and-dependencies) says.
+- `tests/test_gate_retry.py::test_gate_that_changes_the_task_fails_the_execution_without_retry` in `kevin/workflows` needs temporal.download. Where that host is blocked, pass `-- --deselect <that test id>` to test, coverage, crap and mutate.
 - Dependency audit absent without `NVD_API_TOKEN` or network access to the NVD API and clojars.org: the security reviewer records `Not-tested: dependency audit: absent, <reason>` and continues; see the Clojure guide to provide the token.
 
 ## Handoffs
