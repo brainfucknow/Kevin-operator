@@ -12,9 +12,9 @@ Feature: kevin-js mutate
   only the mutants in the changed source files, because an incremental
   report keeps mutants from earlier runs on other files. --report-only
   re-reads the last report with the same scope. The Stryker runner is jest
-  when package.json lists it, else vitest when listed; when it lists neither,
-  kevin-js asks the package manager to run "jest --version", then
-  "vitest --version", and takes the first one that exits 0.
+  when package.json lists it, else vitest when listed; if it lists neither,
+  jest when the file node_modules/.bin/jest exists in the current directory,
+  else vitest when node_modules/.bin/vitest exists.
 
   Background:
     Given a task worktree branched from main
@@ -257,35 +257,32 @@ Feature: kevin-js mutate
     And kevin-js did not run "stryker"
 
   # kevin-js mutate 18
-  Scenario Outline: kevin-js mutate 18: an unlisted runner the package manager can run is Stryker's runner
+  Scenario Outline: kevin-js mutate 18: an unlisted runner in node_modules/.bin is Stryker's runner
     Given package.json lists the devDependencies ""
-    And the package manager can run "<runner>"
+    And node_modules/.bin has "<runner>"
     And "src/ledger.ts" is added on the task branch
     When I run kevin-js with "mutate --base main"
-    Then kevin-js ran "<probe>" before "npx --no-install stryker"
-    And the command line that runs "stryker" contains "<argument>"
+    Then the command line that runs "stryker" contains "<argument>"
 
     Examples:
-      | runner | probe                             | argument            |
-      | vitest | npx --no-install vitest --version | --testRunner vitest |
-      | jest   | npx --no-install jest --version   | --testRunner jest   |
+      | runner | argument            |
+      | vitest | --testRunner vitest |
+      | jest   | --testRunner jest   |
 
   # kevin-js mutate 18
-  Scenario: kevin-js mutate 18: jest wins when the package manager can run both unlisted runners
+  Scenario: kevin-js mutate 18: jest wins when node_modules/.bin has both unlisted runners
     Given package.json lists the devDependencies ""
-    And the package manager can run "vitest"
-    And the package manager can run "jest"
+    And node_modules/.bin has "vitest"
+    And node_modules/.bin has "jest"
     And "src/ledger.ts" is added on the task branch
     When I run kevin-js with "mutate --base main"
     Then the command line that runs "stryker" contains "--testRunner jest"
-    And kevin-js did not run "vitest"
 
   # kevin-js mutate 19
-  Scenario: kevin-js mutate 19: no listed runner and no runner the package manager can run fails
+  Scenario: kevin-js mutate 19: no runner in package.json or node_modules/.bin fails
     Given package.json lists the devDependencies ""
     And "src/ledger.ts" is added on the task branch
     When I run kevin-js with "mutate --base main"
     Then the exit status is 2
-    And the error output contains "no test runner (vitest or jest) installed"
-    And kevin-js ran "npx --no-install jest --version" before "npx --no-install vitest --version"
+    And the error output contains "no test runner (vitest or jest) in package.json or node_modules/.bin"
     And kevin-js did not run "stryker"

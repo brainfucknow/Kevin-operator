@@ -14,9 +14,7 @@ Fixture operations and assertions are defined by the
 [fake tools](../acceptance/fake-tool.sh). Tool calls are observed through
 the wrapper's `$ ` output lines; numbered output assertions exclude those
 lines. Default fakes succeed and return empty findings; oxlint reports one
-enabled rule. The fake vitest and jest fail `--version` unless the scenario
-says the package manager can run that runner. Scenario steps override these
-defaults.
+enabled rule. Scenario steps override these defaults.
 
 ## Example tables
 
