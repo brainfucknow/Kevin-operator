@@ -62,14 +62,17 @@
   [rows key column]
   (some #(when (= key (first %)) (get % (dec column))) rows))
 
-(defn- gate-row? [row]
-  (boolean (some #{"gate"} (drop 3 row))))
+(defn- flagged? [flag row]
+  (boolean (some #{flag} (drop 3 row))))
 
-(defn- spec-judge-row? [row]
-  (boolean (some #{"spec-judge"} (drop 3 row))))
+(def ^:private gate-row? (partial flagged? "gate"))
+(def ^:private spec-judge-row? (partial flagged? "spec-judge"))
+(def ^:private advisor-row? (partial flagged? "advisor"))
 
-(defn- advisor-row? [row]
-  (boolean (some #{"advisor"} (drop 3 row))))
+(defn- first-role
+  "The first role of roles.conf that has flag, or nil."
+  [flag]
+  (first (map first (filter #(flagged? flag %) (rows "roles.conf")))))
 
 (defn pipeline
   "The roles a route can visit, in canonical order. Gate, spec-judge and
@@ -87,13 +90,13 @@
   "The spec-judge role: the subagent that gives a spec verdict on each spec
   revision's gate findings. nil when roles.conf has none."
   []
-  (first (map first (filter spec-judge-row? (rows "roles.conf")))))
+  (first-role "spec-judge"))
 
 (defn advisor
   "The advisor role: the subagent that advises the operator at each decision
   the orchestrator relays. nil when roles.conf has none."
   []
-  (first (map first (filter advisor-row? (rows "roles.conf")))))
+  (first-role "advisor"))
 
 (defn role-field [role column]
   (field (rows "roles.conf") role column))
@@ -134,6 +137,15 @@
 (defn catalogue-route []
   (str/join "," (pipeline)))
 
+(defn- not-a-stage
+  "Why role, which is not in the catalogue's stages, cannot be in route spec."
+  [role spec]
+  (let [route (str "'" role "' in route '" spec "' is ")]
+    (cond (some #{role} (gates)) (str route "a gate, not a stage; it runs at the specification gate")
+          (= role (spec-judge)) (str route "a spec-judge, not a stage; it runs at the specification gate")
+          (= role (advisor)) (str route "the advisor, not a stage; it advises the operator")
+          :else (str "unknown role '" role "' in route '" spec "' (see kevin/roles.conf)"))))
+
 (defn resolve-route
   "The comma-separated role list of a route name or list. The roles must exist
   and be in catalogue order."
@@ -144,14 +156,7 @@
     (when (empty? roles) (shell/die "empty route"))
     (reduce (fn [last role]
               (let [index (.indexOf catalogue role)]
-                (when (and (neg? index) (some #{role} (gates)))
-                  (shell/die "'" role "' in route '" spec "' is a gate, not a stage; it runs at the specification gate"))
-                (when (and (neg? index) (= role (spec-judge)))
-                  (shell/die "'" role "' in route '" spec "' is a spec-judge, not a stage; it runs at the specification gate"))
-                (when (and (neg? index) (= role (advisor)))
-                  (shell/die "'" role "' in route '" spec "' is the advisor, not a stage; it advises the operator"))
-                (when (neg? index)
-                  (shell/die "unknown role '" role "' in route '" spec "' (see kevin/roles.conf)"))
+                (when (neg? index) (shell/die (not-a-stage role spec)))
                 (when (<= index last)
                   (shell/die "route '" spec "' is out of order; follow kevin/roles.conf: " (catalogue-route)))
                 index))
@@ -194,27 +199,25 @@
               true (into (for [value values :when (not (safe-value? value))]
                            (str "tiers.conf: '" tier "' has the unsafe value '" value "'"))))))))
 
+(defn- exclusive-problems
+  "Why a role with flag cannot also have the flags in excluded or send-back,
+  and why it must run as subagent. noun and excluded-text word the problems."
+  [role runs flags flag noun excluded excluded-text]
+  (when (some #{flag} flags)
+    (cond-> []
+      (some excluded flags) (conj (str "roles.conf: '" role "' is " noun " and cannot also be " excluded-text))
+      (not= "subagent" runs) (conj (str "roles.conf: '" role "' is " noun " and must run as subagent"))
+      (some #{"send-back"} flags) (conj (str "roles.conf: '" role "' is " noun " and cannot also be send-back")))))
+
 (defn- flag-problems [role runs flags]
   (concat
     (for [flag (distinct flags) :when (not (#{"optional" "gate" "spec-judge" "advisor" "send-back"} flag))]
       (str "roles.conf: '" role "' has unknown flag '" flag "' (only optional, gate, spec-judge, advisor, send-back)"))
     (for [[flag n] (frequencies flags) :when (> n 1)]
       (str "roles.conf: '" role "' repeats flag '" flag "'"))
-    (when (some #{"gate"} flags)
-      (cond-> []
-        (some #{"optional"} flags) (conj (str "roles.conf: '" role "' is a gate and cannot also be optional"))
-        (not= "subagent" runs) (conj (str "roles.conf: '" role "' is a gate and must run as subagent"))
-        (some #{"send-back"} flags) (conj (str "roles.conf: '" role "' is a gate and cannot also be send-back"))))
-    (when (some #{"spec-judge"} flags)
-      (cond-> []
-        (some #{"optional" "gate"} flags) (conj (str "roles.conf: '" role "' is a spec-judge and cannot also be optional or gate"))
-        (not= "subagent" runs) (conj (str "roles.conf: '" role "' is a spec-judge and must run as subagent"))
-        (some #{"send-back"} flags) (conj (str "roles.conf: '" role "' is a spec-judge and cannot also be send-back"))))
-    (when (some #{"advisor"} flags)
-      (cond-> []
-        (some #{"optional" "gate" "spec-judge"} flags) (conj (str "roles.conf: '" role "' is an advisor and cannot also be optional, gate or spec-judge"))
-        (not= "subagent" runs) (conj (str "roles.conf: '" role "' is an advisor and must run as subagent"))
-        (some #{"send-back"} flags) (conj (str "roles.conf: '" role "' is an advisor and cannot also be send-back"))))))
+    (exclusive-problems role runs flags "gate" "a gate" #{"optional"} "optional")
+    (exclusive-problems role runs flags "spec-judge" "a spec-judge" #{"optional" "gate"} "optional or gate")
+    (exclusive-problems role runs flags "advisor" "an advisor" #{"optional" "gate" "spec-judge"} "optional, gate or spec-judge")))
 
 (defn- added-role-problem
   "Why the prompt of a role that the project adds is unusable, or nil."
