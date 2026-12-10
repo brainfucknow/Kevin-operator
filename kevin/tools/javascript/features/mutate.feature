@@ -11,7 +11,10 @@ Feature: kevin-js mutate
   NoCoverage mutant and exits 1 when there is any. Without --all it judges
   only the mutants in the changed source files, because an incremental
   report keeps mutants from earlier runs on other files. --report-only
-  re-reads the last report with the same scope.
+  re-reads the last report with the same scope. The Stryker runner is jest
+  when package.json lists it, else vitest when listed; when it lists neither,
+  kevin-js asks the package manager to run "jest --version", then
+  "vitest --version", and takes the first one that exits 0.
 
   Background:
     Given a task worktree branched from main
@@ -251,4 +254,38 @@ Feature: kevin-js mutate
     When I run kevin-js with "mutate --base main"
     Then the exit status is 2
     And the error output contains "cannot mutate src/a,b.ts: Stryker splits --mutate on commas"
+    And kevin-js did not run "stryker"
+
+  # kevin-js mutate 18
+  Scenario Outline: kevin-js mutate 18: an unlisted runner the package manager can run is Stryker's runner
+    Given package.json lists the devDependencies ""
+    And the package manager can run "<runner>"
+    And "src/ledger.ts" is added on the task branch
+    When I run kevin-js with "mutate --base main"
+    Then kevin-js ran "<probe>" before "npx --no-install stryker"
+    And the command line that runs "stryker" contains "<argument>"
+
+    Examples:
+      | runner | probe                             | argument            |
+      | vitest | npx --no-install vitest --version | --testRunner vitest |
+      | jest   | npx --no-install jest --version   | --testRunner jest   |
+
+  # kevin-js mutate 18
+  Scenario: kevin-js mutate 18: jest wins when the package manager can run both unlisted runners
+    Given package.json lists the devDependencies ""
+    And the package manager can run "vitest"
+    And the package manager can run "jest"
+    And "src/ledger.ts" is added on the task branch
+    When I run kevin-js with "mutate --base main"
+    Then the command line that runs "stryker" contains "--testRunner jest"
+    And kevin-js did not run "vitest"
+
+  # kevin-js mutate 19
+  Scenario: kevin-js mutate 19: no listed runner and no runner the package manager can run fails
+    Given package.json lists the devDependencies ""
+    And "src/ledger.ts" is added on the task branch
+    When I run kevin-js with "mutate --base main"
+    Then the exit status is 2
+    And the error output contains "no test runner (vitest or jest) installed"
+    And kevin-js ran "npx --no-install jest --version" before "npx --no-install vitest --version"
     And kevin-js did not run "stryker"

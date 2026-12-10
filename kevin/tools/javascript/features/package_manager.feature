@@ -2,6 +2,8 @@ Feature: kevin-js package manager
 
   kevin-js picks the package manager from package.json's packageManager field,
   else from the lockfile, and runs project tools through that manager.
+  If package.json lists no runner, kevin-js asks that manager whether it can
+  run one; bun is asked with --no-install so that it downloads nothing.
   "kevin-js ran X" means kevin-js printed a "$ " line whose command starts with X.
 
   Background:
@@ -117,3 +119,29 @@ Feature: kevin-js package manager
       | declared   | message                             |
       | deno@2.0.0 | unknown packageManager 'deno@2.0.0' |
       | cnpm@9.0.0 | unknown packageManager 'cnpm@9.0.0' |
+
+  # kevin-js package manager 9
+  Scenario Outline: kevin-js package manager 9: the manager is asked for an unlisted runner
+    Given package.json lists the devDependencies ""
+    And the worktree has the lockfile "<lockfile>"
+    And the package manager can run "jest"
+    When I run kevin-js with "test"
+    Then the exit status is 0
+    And kevin-js ran "<vitest probe>" before "<jest probe>"
+    And kevin-js ran "<jest probe>" before "<run>"
+
+    Examples:
+      | lockfile          | vitest probe                       | jest probe                       | run                   |
+      | package-lock.json | npx --no-install vitest --version  | npx --no-install jest --version  | npx --no-install jest |
+      | pnpm-lock.yaml    | pnpm exec vitest --version         | pnpm exec jest --version         | pnpm exec jest        |
+      | yarn.lock         | yarn vitest --version              | yarn jest --version              | yarn jest             |
+      | bun.lock          | bunx --no-install vitest --version | bunx --no-install jest --version | bunx jest             |
+
+  # kevin-js package manager 10
+  Scenario: kevin-js package manager 10: a missing lockfile fails before the manager is asked for a runner
+    Given package.json lists the devDependencies ""
+    And the package manager can run "vitest"
+    When I run kevin-js with "test"
+    Then the exit status is 2
+    And the error output contains "no lockfile"
+    And kevin-js ran nothing

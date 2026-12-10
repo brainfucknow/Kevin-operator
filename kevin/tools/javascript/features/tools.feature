@@ -2,8 +2,11 @@ Feature: kevin-js tools
 
   kevin-js tools checks that node and the package manager are on PATH, adds the
   missing tool packages to devDependencies with the package manager, and
-  checks that jscpd runs. The tool packages are: the runner (vitest unless
-  package.json lists jest), @vitest/coverage-v8 for vitest, typescript, the
+  checks that jscpd runs. The runner is jest when package.json lists it, else
+  vitest when listed; when it lists neither, kevin-js asks the package manager
+  to run "jest --version", then "vitest --version", and takes the first one
+  that exits 0, else vitest. The tool packages are: the runner unless the
+  package manager can already run it, @vitest/coverage-v8 for vitest, typescript, the
   complexity linter, @stryker-mutator/core, the Stryker runner plugin for the
   runner, @stryker-mutator/typescript-checker when tsconfig.json exists, and
   fast-check. The complexity linter is eslint and typescript-eslint when
@@ -136,3 +139,37 @@ Feature: kevin-js tools
     When I run kevin-js with "tools"
     Then the exit status is 2
     And the error output contains "npm install --save-dev failed"
+
+  # kevin-js tools 7
+  Scenario Outline: kevin-js tools 7: an unlisted runner the package manager can run is not added
+    Given package.json lists the devDependencies ""
+    And tsconfig.json is absent
+    And the package manager can run "<runner>"
+    When I run kevin-js with "tools"
+    Then the exit status is 0
+    And kevin-js added the devDependencies "<added>"
+
+    Examples:
+      | runner | added                                                                                                 |
+      | vitest | @stryker-mutator/core @stryker-mutator/vitest-runner @vitest/coverage-v8 fast-check oxlint typescript |
+      | jest   | @stryker-mutator/core @stryker-mutator/jest-runner fast-check oxlint typescript                       |
+
+  # kevin-js tools 7
+  Scenario: kevin-js tools 7: jest wins when the package manager can run both unlisted runners
+    Given package.json lists the devDependencies ""
+    And tsconfig.json is absent
+    And the package manager can run "vitest"
+    And the package manager can run "jest"
+    When I run kevin-js with "tools"
+    Then the exit status is 0
+    And kevin-js added the devDependencies "@stryker-mutator/core @stryker-mutator/jest-runner fast-check oxlint typescript"
+
+  # kevin-js tools 8
+  Scenario: kevin-js tools 8: a listed runner is not asked for
+    Given package.json lists the devDependencies "vitest"
+    And tsconfig.json is absent
+    And the package manager can run "jest"
+    When I run kevin-js with "tools"
+    Then the exit status is 0
+    And kevin-js did not run "jest"
+    And kevin-js added the devDependencies "@stryker-mutator/core @stryker-mutator/vitest-runner @vitest/coverage-v8 fast-check oxlint typescript"
