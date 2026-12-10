@@ -5,6 +5,7 @@ ROLES_CONF = """\
 specifier frontier subagent
 falsifier strong   subagent gate
 spec-judge strong  subagent spec-judge
+advisor   strong   subagent advisor
 coder     strong   subagent
 security-reviewer strong subagent optional
 qa        strong   subagent
@@ -25,12 +26,13 @@ spike    specifier
 def test_load_roles_parses_flags():
     roles = catalogue.load_roles(ROLES_CONF)
     assert [r.name for r in roles] == [
-        "specifier", "falsifier", "spec-judge", "coder", "security-reviewer", "qa",
+        "specifier", "falsifier", "spec-judge", "advisor", "coder", "security-reviewer", "qa",
     ]
     assert roles[0].tier == "frontier" and roles[0].runs_as == "subagent"
     assert roles[1].is_gate and not roles[1].is_spec_judge
-    assert roles[2].is_spec_judge
-    assert "optional" in roles[4].flags
+    assert roles[2].is_spec_judge and not roles[2].is_advisor
+    assert roles[3].is_advisor and not roles[3].is_gate and not roles[3].is_spec_judge
+    assert "optional" in roles[5].flags
 
 
 def test_gates_spec_judge_stages():
