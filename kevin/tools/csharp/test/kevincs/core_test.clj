@@ -9,7 +9,7 @@
             [kevincore.shell :as shell]
             [kevincs.cli :as cli]
             [kevincs.cobertura :as cob]
-            [kevincs.coverage :as coverage]
+            [kevincs.project :as project]
             [kevincore.jscpd :as jscpd]
             [kevincore.stryker :as stryker]))
 
@@ -1206,4 +1206,4 @@
            [{:exit 1 :out "{\"Properties\":{\"IsTestProject\":\"true\"}}"} false]
            [{:exit 0 :out "MSBUILD : error MSB1009: Project file does not exist."} false]
            [{:exit 0 :out "[]"} false]]]
-    (is (= expected (coverage/test-project? evaluation)) (pr-str evaluation))))
+    (is (= expected (project/test-project? evaluation)) (pr-str evaluation))))

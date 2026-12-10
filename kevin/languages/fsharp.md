@@ -32,6 +32,38 @@ let laws = testList "Laws" [ testProperty "reverse twice" <| fun (xs: int list) 
 ```
 
 Expecto discovery follows the [shared .NET project selection rules](csharp.md#net-project-selection).
+`test`, `property` and `coverage` run `dotnet restore <project>` on each
+selected project, then one `dotnet msbuild <project>` query. Kevin reads no
+project file. The query reads `IsTestProject`, `IsTestingPlatformApplication`,
+`AssemblyName`, both list properties and the `PackageReference` items:
+
+- A test project evaluates `IsTestProject` or `IsTestingPlatformApplication`
+  as `true`, or is an `.fsproj` that references `YoloDev.Expecto.TestSdk`.
+- An Expecto project is an `.fsproj` with that reference. Its list is the
+  trimmed `KevinPropertyTestList`, else the trimmed `SwarmForgePropertyTestList`.
+- `coverage` leaves out the assemblies of projects that evaluate either
+  property as `true`, as in [C#](csharp.md#coverage-completeness). The Expecto
+  reference alone does not leave an assembly out.
+- Values set in imported files, such as `Directory.Build.props`, and
+  conditions count as MSBuild evaluates them with default properties. The
+  caller's `-c`, `-f`, `-r` and `-p` do not reach the restore or the query.
+- For a project with several target frameworks, the outer evaluation decides.
+- `test` and `property` evaluate no project when the target is a `.slnf`, a
+  prebuilt assembly or `--test-modules`.
+
+Kevin restores also under `--no-restore` and `--no-build`. Its restore replaces
+a restore you made with `-r RID`, so `--no-restore -r RID` fails with
+NETSDK1047. Drop `--no-restore` there.
+
+A project whose restore or query fails is no test project. Kevin warns on
+stderr and names it, then runs the other projects. On the per-project runs of
+`test` and `property`, the first failing run's status wins; when every run
+passed, the failed project is an input error: exit 2. Elsewhere it is only the
+warning: in the single whole run and in `coverage`. The whole run may not
+include it, and a failed Expecto project leaves no Expecto project in the
+selection, so its tests do not run. To keep a broken sample project out, add a
+solution without it or pass a target.
+
 If the selection includes an Expecto project, Kevin runs `dotnet test` once
 per selected test project:
 

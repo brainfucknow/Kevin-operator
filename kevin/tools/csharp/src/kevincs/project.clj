@@ -1,54 +1,73 @@
 (ns kevincs.project
-  "What a .NET project file says about testing, read as MSBuild XML: comments
-  ignored, entities decoded, element names matched without their namespace and
-  case."
-  (:require [clojure.data.xml :as xml]
+  "What MSBuild's evaluation of a restored .NET project says about testing:
+  the one query kevin runs per project, and the answers read from its JSON."
+  (:require [cheshire.core :as json]
             [clojure.string :as str]))
 
 (def property-list-element "KevinPropertyTestList")
 
-(defn- parse-elements
-  "Every element of the project, or nil when `text` is not well-formed XML."
-  [text]
-  (try
-    (->> (xml/parse-str (str/replace text #"^\uFEFF" ""))
-         (tree-seq map? :content)
-         (filter map?)
-         doall)
-    (catch Exception _ nil)))
-
-(defn- named? [element-name element]
-  (.equalsIgnoreCase ^String element-name (name (:tag element))))
-
-(defn- elements-named [elements element-name]
-  (filter (partial named? element-name) elements))
-
-(defn- text [element]
-  (str/trim (apply str (filter string? (:content element)))))
-
-(defn- references-package? [elements package]
-  (some #(.equalsIgnoreCase ^String package (str/trim (get-in % [:attrs :Include] "")))
-        (elements-named elements "PackageReference")))
-
 (def ^:private legacy-property-list-element
-  "The element's name before the rename to Kevin, read when a project lacks
-  the new one."
+  "The property's name before the rename to Kevin, read when the new one is blank."
   "SwarmForgePropertyTestList")
 
-(defn- declared-property-list [elements]
-  (some-> (first (or (seq (elements-named elements property-list-element))
-                     (elements-named elements legacy-property-list-element)))
-          text not-empty))
+(def ^:private test-project-properties ["IsTestProject" "IsTestingPlatformApplication"])
+
+(def ^:private expecto-sdk "yolodev.expecto.testsdk")
+
+(defn evaluate-args
+  "The `dotnet` arguments that evaluate everything kevin reads about `project`."
+  [project]
+  (-> ["msbuild" project]
+      (into (map #(str "-getProperty:" %))
+            (conj test-project-properties "AssemblyName" property-list-element legacy-property-list-element))
+      (conj "-getItem:PackageReference")))
+
+(defn- evaluation-json
+  "The JSON object of a captured evaluation that exited 0, or nil; nil when there is no evaluation."
+  [{:keys [exit out]}]
+  (let [parsed (when (= 0 exit)(try (json/parse-string out) (catch Exception _ nil)))]
+    (when (map? parsed) parsed)))
+
+(defn- evaluated-properties
+  "The Properties map of a captured evaluation, or nil."
+  [evaluation]
+  (let [properties (get (evaluation-json evaluation) "Properties")]
+    (when (map? properties) properties)))
+
+(defn evaluated?
+  "Whether a captured evaluation exited 0 with readable properties."
+  [evaluation]
+  (some? (evaluated-properties evaluation)))
+
+(defn- property [evaluation property-name]
+  (some-> (get (evaluated-properties evaluation) property-name) str str/trim not-empty))
+
+(defn test-project?
+  "Whether a captured evaluation reads \"true\" for either test-project property;
+  a failed or unreadable evaluation is not one."
+  [evaluation]
+  (boolean (some #(= "true" (some-> (property evaluation %) str/lower-case)) test-project-properties)))
+
+(defn test-assembly
+  "The AssemblyName of a captured evaluation of a test project, or nil."
+  [evaluation]
+  (when (test-project? evaluation)
+    (property evaluation "AssemblyName")))
+
+(defn- references-expecto? [evaluation]
+  (let [references (get-in (evaluation-json evaluation) ["Items" "PackageReference"])]
+    (boolean (when (and (evaluated? evaluation) (sequential? references))
+               (some #(and (map? %) (= expecto-sdk (some-> (get % "Identity") str str/trim str/lower-case)))
+                     references)))))
 
 (defn test-project
-  "{:expecto? :property-list} for a test project's `project-text`, nil for any
-  other project. Only an F# project (`fsharp?`) is an Expecto one; an
-  unreadable project is no test project."
-  [project-text fsharp?]
-  (when-let [elements (parse-elements project-text)]
-    (let [expecto? (boolean (and fsharp? (references-package? elements "YoloDev.Expecto.TestSdk")))]
-      (when (or expecto?
-                (references-package? elements "Microsoft.NET.Test.Sdk")
-                (some #(.equalsIgnoreCase "true" (text %)) (elements-named elements "IsTestProject")))
-        {:expecto? expecto?
-         :property-list (when expecto? (declared-property-list elements))}))))
+  "{:expecto? :property-list} for an evaluated test project, nil for any other
+  project. Only an F# project (`fsharp?`) is an Expecto one; it is a test
+  project by its Expecto reference alone."
+  [evaluation fsharp?]
+  (let [expecto? (and fsharp? (references-expecto? evaluation))]
+    (when (or expecto? (test-project? evaluation))
+      {:expecto? expecto?
+       :property-list (when expecto?
+                        (or (property evaluation property-list-element)
+                            (property evaluation legacy-property-list-element)))})))

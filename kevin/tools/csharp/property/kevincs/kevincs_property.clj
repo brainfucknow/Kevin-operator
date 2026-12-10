@@ -8,6 +8,7 @@
             [clojure.test.check.properties :as prop]
             [property-support :refer [defspec]]
             [kevincs.coverage :as coverage]
+            [kevincs.project :as project]
             [kevincs.measurement :as measurement]))
 
 (def trials 200)
@@ -92,11 +93,11 @@
                  is-mtp property-value]
     (let [out (json/generate-string {"Properties" {"IsTestProject" is-test "IsTestingPlatformApplication" is-mtp}})]
       (= (and (zero? exit) (or (reads-true? is-test) (reads-true? is-mtp)))
-         (coverage/test-project? {:exit exit :out out})))))
+         (project/test-project? {:exit exit :out out})))))
 
 (defspec unreadable-evaluations-are-not-test-projects trials
   (prop/for-all [out gen/string-ascii]
-    (not (coverage/test-project? {:exit 0 :out (str/replace out "Properties" "")}))))
+    (not (project/test-project? {:exit 0 :out (str/replace out "Properties" "")}))))
 
 (defspec only-zero-and-zero-tests-ran-pass trials
   (prop/for-all [status (gen/choose -2 300)]
