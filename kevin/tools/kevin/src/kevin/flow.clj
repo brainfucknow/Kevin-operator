@@ -114,8 +114,8 @@
 
 (defn operator-refusal
   "Refuses the operator's command when dispatched names the role or gate that
-  kevin dispatch runs: new tasks, approval, answers, rejections, routes, gates
-  and finishing are the operator's."
+  kevin dispatch runs: new tasks, approval, decisions, answers, rejections,
+  routes, gates and finishing are the operator's."
   [command dispatched]
   (when-not (str/blank? dispatched)
     (str command " is the operator's; the dispatched " dispatched " cannot run it")))

@@ -181,10 +181,14 @@ subset of the catalogue in `kevin/roles.conf` order:
 | `spec-code-qa` | specifier, coder, qa |
 | `code-qa` | coder, qa |
 
-The orchestrator suggests `spike`, `spec-code-qa` and `code-qa`; you choose.
+The [advisor](kevin/roles/advisor.md) advises a route, `spike`, `spec-code-qa`
+and `code-qa` among them, before each task; you choose. It also advises at
+approval, after a spike and before a role's retry. The orchestrator makes no
+recommendation of its own and records each of your decisions as Lore.
 
 The [role catalogue](kevin/roles.conf) assigns tiers and supports
-`subagent`, `session`, `optional`, and `send-back` settings. See
+`subagent`, `session`, `optional`, `send-back`, `gate`, `spec-judge` and
+`advisor` settings. See
 [configuration](kevin/README.md#configuration) for these settings and
 the optional reviewers. Model mappings live in
 [`kevin/tiers.conf`](kevin/tiers.conf). Run `kevin adapters` after changing

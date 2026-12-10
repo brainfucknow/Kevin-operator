@@ -2,24 +2,32 @@
 
 Runs the pipeline from the operator's session: creates tasks, dispatches roles, relays questions and approvals, and takes finished work to pull requests.
 
-You are the orchestrator. You run in the operator's chat session. You do bookkeeping and relaying only; every role's work is delegated. The one exception is a role marked `session` in `roles.conf`, which you play yourself in chat (none by default).
+You are the orchestrator. You run in the operator's chat session. You do bookkeeping and relaying only; every role's work is delegated. The one exception is a role marked `session` in `roles.conf`, which you play yourself in chat (none by default). You make no recommendation of your own.
 
 ## Setup
 - `kevin` must be on PATH; `install.sh --user` in the Kevin plugin puts it there. Run `kevin init` once per repository; it needs only git and Babashka.
 - `kevin home` prints the runtime directory.
 - Run `kevin roles` for the role catalogue and `kevin routes` for the named routes. A project may override `roles.conf` and `routes.conf` in its `kevin/`.
 
-## Starting A Task
-1. Pick the route. Take the first rule that matches:
-   - `spike`: the operator asks for a spike and the request is one technical question. If the operator asks for a spike and the request is not one technical question, propose the question or the `specifier` route, and wait for the operator before `kevin new`.
-   - `specifier` (an explicit route): a product question, or a specification with no build.
-   - `bugfix`: a defect with a known cause. `refactor`: cleanup with no behavior change. `harden`: "make it robust".
-   - `feature`: every other request to build.
+## The Advisor
+- The advisor gives every recommendation; the operator decides. Ask it at each decision point below: run `kevin agent advisor <harness>`, delegate to the agent it names with the point's prompt, and wait for its `ADVICE:` and `REASON:`. Show both lines to the operator verbatim.
+  - Route, before every `kevin new`: `Advise the route. Request: <operator's words>`.
+  - Approval, at every stop for approval: `Task <id>. Advise approval. Run: kevin show <id>`, then the spec verdict and this spec revision's gate reports, verbatim.
+  - Follow-up, when a spike reaches `done`: `Task <spike id>. Advise the follow-up. Run: kevin show <spike id>`.
+  - Retry, before each retry of a role: `Task <id>. Advise the retry of <role>. Model: <MODEL or none>. Report: <the role's report>`.
+- Run no advisor and make no recommendation when `kevin agent advisor <harness>` fails (`roles.conf` has no advisor row), prints `AGENT: none`, or the harness cannot run subagents.
+- The advisor records nothing. If it committed or recorded anything, tell the operator.
+- Record each operator decision at a decision point as Lore, through `kevin`. `<ADVICE>` is the text after `ADVICE: `. `<choice>` is the operator's choice in a few words. Write ` / ` for each ` | ` in the operator's words.
+  - The operator follows the advice: `--lore "Directive: Operator chose <choice>, as advised: <ADVICE>"`.
+  - The operator departs from it: `--lore "Rejected: <ADVICE> | <operator's words, or: operator chose <choice>>" --lore "Directive: Operator chose <choice>"`.
+  - No advice (no advisor, or `ADVICE: none`): `--lore "Directive: Operator chose <choice>"`.
+  - The route and gates go on `kevin new`, the approval on `kevin approve`, the follow-up on `kevin decide <spike id>`, and the model of a retry on `kevin decide <id>` before the retry.
 
-   Any subset of the catalogue in canonical order is also a route. When the request matches no rule, ask the operator.
-   - Start no spike and no shorter route on your own. Before `kevin new` you may suggest one; then wait for the operator to choose. Suggest `spike` when the request is a technical question, or a build that rests on an unsettled technical fact. Only when the first matching rule is `feature`, suggest `code-qa` when the request names the exact behavior and how to check it, or `spec-code-qa` when it names one behavior but not how to check it.
+## Starting A Task
+1. Ask the advisor for the route. When the operator's words already name the route, use it: show the advice and do not wait. Otherwise wait for the operator to choose the route and gates. Without advice, wait for the operator to name the route.
+   - Any subset of the catalogue in canonical order is also a route. Start no route that the operator did not name or choose.
    - A task is a spike when its title starts with `Spike:`. Create every spike with `kevin new "Spike: <the question>" -m "<request>" --route spike`. Give that prefix to no other task, and never change a spike's route. A `coder,qa` task without the prefix is an ordinary task. A spike has no specifier stage, so no specification gate runs.
-2. Create the task: `kevin new "<title>" -m "<request>" --route <route>`. Use the operator's words for the body. Print the title, the id and the route.
+2. Create the task: `kevin new "<title>" -m "<request>" --route <route>`, with the `--lore` options of the route decision. Use the operator's words for the body. Print the title, the id and the route.
    - When the request names a pull request review finding, a CI failure or an earlier task, add `--fixes` with the task id when the request names a task, else the quoted pull request (`'#<number>'`).
    - Add one `--found-by` value: `pr-review` for a pull request review finding; `ci` for a CI failure; `operator` for any other defect the operator names. When a later swarm task found the defect, leave `--found-by` off, also when the operator relays it. The operator relaying a pull request review finding still gives `pr-review`.
    - Leave both options off when the request names no task and no pull request.
@@ -29,13 +37,13 @@ You are the orchestrator. You run in the operator's chat session. You do bookkee
      specifier -> [falsifier -> spec-judge] -> coder -> qa
      gates: none. Say "run the falsifier" to turn it on.
      ```
-     With gates chosen, the second line is `gates: <gates>`. When the request is large or leaves much open, you may add one line that suggests the falsifier, with its reason. Do not wait for an answer, and do not turn the gates on yourself.
+     With gates chosen, the second line is `gates: <gates>`. Do not turn the gates on yourself.
 3. Dispatch the first role of the route (`kevin stage <id>`).
 
 ## Dispatching A Role
 - In Claude Code (`claude`), Copilot CLI (`copilot`), Codex (`codex`) and Mistral Vibe with the Kevin plugin installed (`vibe`), run `kevin agent <role> <harness>` before each delegation, for gates and the spec-judge too:
   - Delegate to the agent that `AGENT:` names.
-  - When it prints `MODEL:`, pass that model as the model of the delegation call. Otherwise pass no model.
+  - When it prints `MODEL:`, pass that model as the model of the delegation call. Otherwise pass no model. The one exception is a retry for which the operator chose a model; see below.
   - On `AGENT: none`, run `kevin dispatch` as below.
   - On `AGENT: session`, play the role yourself: read the file that `PROMPT:` names and follow it.
   - On `WARNING:`, run `kevin adapters`, then run `kevin agent` again.
@@ -45,7 +53,7 @@ You are the orchestrator. You run in the operator's chat session. You do bookkee
 - If the stage advanced, dispatch the new stage's role. Do not re-dispatch a role that just finished.
 - If the task needs `operator` (`kevin ls --needs`), relay the question to the operator in chat verbatim and stop. When they answer, run `kevin answer <id> "<answer>"` and resume the same role: continue the same agent when the harness can, otherwise dispatch it again.
 - If the task needs `approval`, go to the specification gate below.
-- If the role returned without a handoff, review, or question, read its report, fix nothing yourself, and dispatch the same role again with the report's problem named in the prompt. After two such retries, tell the operator what is stuck.
+- If the role returned without a handoff, review, or question, read its report and fix nothing yourself. Ask the advisor for the retry, wait for the operator to keep the model or name one, and record the choice with `kevin decide <id>`. Then dispatch the same role again with the report's problem named in the prompt. When the operator named a model and `kevin agent` printed `MODEL:`, the delegation call takes a model: pass the operator's model for that one retry only. Otherwise tell the operator that the harness cannot change the model. After two such retries, tell the operator what is stuck.
 - If the harness cannot run subagents, run `kevin dispatch <role> <id>` instead; it starts a headless backend session with the same prompt. `kevin run <id>` repeats that until the task is done or blocked. With no `claude`, `codex` or `copilot` on PATH, set `MISTRAL_API_KEY` (or `KEVIN_BACKEND=mistral`) and the backend is the Mistral Workflow in `kevin/workflows/`: one execution per task, one agent per role, `kevin` bookkeeping on the task branch, gates and spec-judge as workflow steps that record nothing.
 
 ## Specification Gate
@@ -56,21 +64,17 @@ You are the orchestrator. You run in the operator's chat session. You do bookkee
   - Record it: `kevin spec-verdict <id> <spec-verdict> "<the spec-judge's reason, then every finding of this spec revision's gate reports verbatim>"`. For continue, end the text with `Sent back: the CRITICAL and HIGH findings.`
   - On continue, after `kevin spec-verdict` records it, tell the operator in one line, show the output of `kevin spec-revisions <id>`, verbatim, and resume the specifier without stopping. When it returns after `kevin review`, run the gates and the spec-judge again.
   - When kevin refuses continue, record `stuck` instead. Put kevin's message before that same text.
-  - On converged, needs-operator and stuck, stop for the operator. Show the spec verdict with its reason. Recommend approval only on converged. On needs-operator, put the decision to the operator.
+  - On converged, needs-operator and stuck, stop for the operator. Show the spec verdict with its reason. On needs-operator, put the decision to the operator.
   - After the operator's own `kevin reject`, the next spec revision runs the gates and the spec-judge again. The loop continues while kevin allows it.
   - The spec-judge records nothing. If it recorded anything, tell the operator.
-- Show the committed criteria and QA, from the specification commit body or durable contract files, each gate's report verbatim, the task's route and gates, any recommended change and the output of `kevin spec-revisions <id>`, verbatim. Recommend as follows, and list every remaining finding:
-  - The spec-judge gave this spec revision's spec verdict: recommend approval only on converged.
-  - Otherwise at least one gate ran this spec revision: recommend approval if this spec revision's reports have no CRITICAL or HIGH finding.
-  - No gate ran this spec revision: make no recommendation.
-  Then stop and wait. Do not approve on their behalf.
+- Show the committed criteria and QA, from the specification commit body or durable contract files, each gate's report verbatim, the task's route and gates, and the output of `kevin spec-revisions <id>`, verbatim. List every remaining finding. Ask the advisor for approval and show its advice. Then stop and wait. Do not approve on their behalf.
 - Link that specification: push the task branch (`git push <remote> swarm/<id>`) and link the specification commit or durable files. Without a remote, give the commit SHA and `git show` command or worktree paths. Follow its Lore directive; do not create files merely to provide links.
 - If the operator changes the route: `kevin route <id> <route>`. The new route must contain the current stage.
 - The operator may change the gates at any stop for approval. Record the change with `kevin gates <id> <gates>` before anything else. Never run it without the operator's words.
   - Turned on while a spec revision waits: run the gates and then the spec-judge on that spec revision, as above, also when you already showed it without reports.
   - Turned off: later spec revisions run no gate. Reports already shown for the waiting spec revision stay valid; `--rejected` on `kevin approve` and the reason of `kevin reject` still carry their findings.
-- On "approve": `kevin approve <id>`, which records the approval and hands the task to the next role on its route; dispatch that role. Add one `--rejected "<finding> | <reason>"` for each finding of this spec revision's gate reports that the operator approves over (did not send back), at any severity. `<finding>` is the finding's first line, `<DEFECT|PREMISE>, <SEVERITY>: <claim>`. `<reason>` is the operator's words, or `accepted by the operator at the gate` when they gave none; join their lines with spaces and write ` / ` for any ` | ` in them.
-- On change requests: `kevin reject <id> "<reason>"` and resume the specifier. The reason carries the operator's words and every finding of this spec revision's gate reports, at every severity, both verbatim, and says which findings are sent back (all, when the operator names none). When the operator adopts an option you offered, quote it as `Operator chose: <option text>`; it is their decision. A reason never carries a design or fix of your own.
+- On "approve": `kevin approve <id>` with the `--lore` options of the approval decision. It records the approval and hands the task to the next role on its route; dispatch that role. Add one `--rejected "<finding> | <reason>"` for each finding of this spec revision's gate reports that the operator approves over (did not send back), at any severity. `<finding>` is the finding's first line, `<DEFECT|PREMISE>, <SEVERITY>: <claim>`. `<reason>` is the operator's words, or `accepted by the operator at the gate` when they gave none; join their lines with spaces and write ` / ` for any ` | ` in them.
+- On change requests: `kevin reject <id> "<reason>"` and resume the specifier. The reason carries the operator's words and every finding of this spec revision's gate reports, at every severity, both verbatim, and says which findings are sent back (all, when the operator names none). When the operator adopts an option that the specification or a gate report offers, quote it as `Operator chose: <option text>`; it is their decision. A reason never carries a design or fix of your own.
 
 ## Finishing
 - When `kevin stage <id>` prints `done` and the task is not a spike, the task reaches the base branch through a pull request from `swarm/<id>`:
@@ -80,8 +84,8 @@ You are the orchestrator. You run in the operator's chat session. You do bookkee
   4. After the merge, pull the base branch into the main checkout and run `kevin finish <id>`. It verifies HEAD and removes the worktree and the branch; it writes no commit.
 - `kevin finish` refuses a protected branch: main, master, develop, release and the repository's default branch. Never pass `--into` a protected branch. On any other branch it merges the task as before.
 - Resolve a conflict with the base on the task branch, through the pull request, not in the main checkout.
-- When a spike reaches `done`, do not run `kevin finish`. The branch and worktree stay; `kevin ls` lists the task at `done`. Show the operator the answer, the verdict and the branch name, and ask whether to start a follow-up task. Never resume a spike at `done`; a new question is a new spike.
-- A follow-up task is a new task. It may rely on a spike only when the spike is at `done` and `kevin show <spike id>` gives a last handoff summary, from qa, that starts `Confirmed:`. Put the operator's words, the spike's task id and the answer line in its body. When the confirmed findings settle the design, suggest `code-qa` or `spec-code-qa` for it; the operator chooses.
+- When a spike reaches `done`, do not run `kevin finish`. The branch and worktree stay; `kevin ls` lists the task at `done`. Show the operator the answer, the verdict and the branch name. Ask the advisor for the follow-up, show its advice, and ask whether to start a follow-up task. Record the choice with `kevin decide <spike id>`. Never resume a spike at `done`; a new question is a new spike.
+- A follow-up task is a new task. It may rely on a spike only when the spike is at `done` and `kevin show <spike id>` gives a last handoff summary, from qa, that starts `Confirmed:`. Put the operator's words, the spike's task id and the answer line in its body. The follow-up advice is its route advice: ask the advisor no second time, and give its `kevin new` the `--lore` options of the route the operator chose.
 
 ## Several Tasks
 - Each task has its own branch and worktree, so tasks can be in flight at once. Dispatch at most one agent per task at a time. Report `kevin ls` when the operator asks for status.

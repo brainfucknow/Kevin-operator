@@ -105,9 +105,11 @@
 (def ^:private new-entry
   "The new entry of the global usage, as the specification quotes it."
   (str/join "\n" ["  new <title> [-m text | -F file] [--route NAME|a,b,c] [--gates <gates>]"
-                  "      [--fixes <id>|'#N' [--found-by pr-review|ci|operator]]"
+                  "      [--fixes <id>|'#N' [--found-by pr-review|ci|operator]] [--lore \"<Key>: <value>\"]..."
                   "                                  create a task on a route; prints its id. <gates> is a"
-                  "                                  comma list of gate roles, or none (the default)"]))
+                  "                                  comma list of gate roles, or none (the default). Each"
+                  "                                  --lore records the operator's decision as a Directive"
+                  "                                  or Rejected Lore trailer of the created record"]))
 
 (def ^:private usage-lines
   {"ask" "  ask <id> <text>                 record a question and stop: needs operator"

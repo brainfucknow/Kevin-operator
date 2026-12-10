@@ -15,11 +15,28 @@
   (lore/read-log (shell/must {:dir (shell/repo-root)} "git" "log" "-z" "--reverse" "--first-parent"
                              (str "--format=" lore/log-format) (str base ".." rev))))
 
+(defn- commit-at
+  "The commit rev, as lore/read-log reads it, in a list."
+  [rev]
+  (lore/read-log (shell/must {:dir (shell/repo-root)} "git" "log" "-z" "-1" (str "--format=" lore/log-format) rev "--")))
+
+(defn- record-commit?
+  "True when the commit holds a task record: the operator's decisions on a
+  created record count, the commit a task started from does not."
+  [{:keys [trailers]}]
+  (boolean (some record/task-trailer? trailers)))
+
 (defn- lore-commits
-  "The first-parent commits of rev after the created record, as lore/read-log
-  reads them."
+  "The created record's commit, when it is a record, and the first-parent
+  commits of rev after it, as lore/read-log reads them."
   [rev records]
-  (some-> (flow/created-commit records) (commits-after rev)))
+  (when-let [created (flow/created-commit records)]
+    (concat (filter record-commit? (commit-at created)) (commits-after created rev))))
+
+(defn tip-lore-lines
+  "The LORE: lines of the commit at the tip of the task branch."
+  [id]
+  (lore/lines (commit-at (store/ref-of id))))
 
 (defn- record-history
   "The task's :title and :request, its :records with their files and the

@@ -172,10 +172,11 @@
   (let [complaint "new needs a title"]
     (when (str/blank? title) (shell/die complaint))
     (when-not (options/option-like "new" (str/trim title) complaint)
-      (let [{:keys [body route fixes found-by gates] :or {body title}}
+      (let [{:keys [body route fixes found-by gates lore] :or {body title}}
             (options/parse "new" args {"-m" :body "-F" [:body options/read-file] "--route" :route
-                                       "--fixes" :fixes "--found-by" :found-by "--gates" :gates}
-                           {} #{"--fixes" "--found-by"})
+                                       "--fixes" :fixes "--found-by" :found-by "--gates" :gates
+                                       "--lore" [:lore options/lore-value]}
+                           {} #{"--fixes" "--found-by"} #{"--lore"})
             route (if route (config/resolve-route route) (config/default-route))
             gates (when gates (gate-choice "--gates" gates))
             _ (refuse (record/link-refusal {:fixes fixes :found-by found-by}))
@@ -184,6 +185,7 @@
             id (store/new-id title)]
         (store/create! id (record/message (merge (cond-> (assoc (flow/created title body route) :task id)
                                                    gates (assoc :gates gates)
+                                                   lore (assoc :lore-id (lore/new-id) :lore lore)
                                                    fixes (assoc :fixes fixes)
                                                    found-by (assoc :found-by found-by))
                                                  (store/recording-backend))))
@@ -339,11 +341,12 @@
     (println (str "REVIEW: " id " waits for operator approval"))))
 
 (defn- approval-fields
-  "The approval record's fields: with a Lore-id and the rejected values when
-  the operator approved over any findings."
-  [rejected]
+  "The approval record's fields: with a Lore-id, the rejected values and the
+  lore trailer lines when the operator approved over any findings or gave a
+  decision."
+  [{:keys [rejected lore]}]
   (cond-> {:needs "none"}
-    (seq rejected) (assoc :lore-id (lore/new-id) :rejected rejected)))
+    (or (seq rejected) (seq lore)) (assoc :lore-id (lore/new-id) :rejected rejected :lore lore)))
 
 (defn- approved-review
   "The newest review record, with :backend and :dispatched nil when it carries
@@ -354,7 +357,7 @@
 (defn approve [[id-arg & args]]
   (operator-only! "approve")
   (let [id (open-task id-arg)
-        rejected (options/rejections args)
+        options (options/approval args)
         state (store/state id)
         to (flow/next-stage state nil)]
     (refuse (flow/approval-refusal state))
@@ -365,7 +368,7 @@
                   (fn [records]
                     (let [state (last records)]
                       (refuse (flow/approval-refusal state (flow/reviewed-commit records) (role-head id)))
-                      (flow/follow state "approval" "operator" (approval-fields rejected)))))
+                      (flow/follow state "approval" "operator" (approval-fields options)))))
     ;; The review that asked for approval passed the missing-tool check at this
     ;; commit. Thus the handoff must not run it again. The
     ;; handoff is the role's, so it carries the backend of the role's review,
@@ -377,6 +380,18 @@
   "Prints the WARNING lines of the task's newest spec revision after kevin reject."
   [id]
   (run! println (spec-revisions/warnings (:spec-revisions (history/spec-revisions (store/open-records id))))))
+
+(defn decide
+  "Records the operator's decisions as the Lore trailers of a decision record.
+  It changes no stage, needs, route or gates, also on a spike at done or a
+  task that waits on the operator. Prints the record's LORE lines."
+  [[id-arg & args]]
+  (operator-only! "decide")
+  (let [id (open-task id-arg)
+        {:keys [lore]} (options/repeated "decide" {"--lore" [:lore options/lore-value]} args)]
+    (when (empty? lore) (shell/die "decide needs --lore \"<Key>: <value>\""))
+    (write! id "decision" "operator" (constantly {:lore-id (lore/new-id) :lore lore}))
+    (run! println (history/tip-lore-lines id))))
 
 (defn reject [[id-arg & args]]
   (operator-only! "reject")

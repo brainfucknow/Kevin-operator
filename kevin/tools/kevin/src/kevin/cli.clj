@@ -56,6 +56,7 @@
    "answer" task/answer
    "review" task/review
    "approve" task/approve
+   "decide" task/decide
    "reject" task/reject
    "spec-verdict" task/spec-verdict
    "spec-revisions" task/spec-revisions

@@ -682,9 +682,11 @@
 (def ^:private new-entry
   "The new entry of the global usage, as the specification quotes it."
   (str/join "\n" ["  new <title> [-m text | -F file] [--route NAME|a,b,c] [--gates <gates>]"
-                  "      [--fixes <id>|'#N' [--found-by pr-review|ci|operator]]"
+                  "      [--fixes <id>|'#N' [--found-by pr-review|ci|operator]] [--lore \"<Key>: <value>\"]..."
                   "                                  create a task on a route; prints its id. <gates> is a"
-                  "                                  comma list of gate roles, or none (the default)"]))
+                  "                                  comma list of gate roles, or none (the default). Each"
+                  "                                  --lore records the operator's decision as a Directive"
+                  "                                  or Rejected Lore trailer of the created record"]))
 
 (def ^:private text-commands
   {"ask" [task/ask
@@ -736,3 +738,120 @@
       (should-contain "ANSWERED" (out task/answer [id "see --gates"]))
       (fails-with "new needs a title" #(task/new-task []))
       (fails-with "ask needs a question" #(task/ask [id])))))
+
+(defn- lore-trailers
+  "The Lore-id, Directive and Rejected trailers of the commit at rev."
+  [rev]
+  (filter #(re-find #"^(Lore-id|Directive|Rejected): " %)
+          (str/split-lines (git *dir* "log" "-1" "--format=%(trailers:only,unfold)" rev))))
+
+(defn- lore-id? [trailer]
+  (boolean (re-matches #"Lore-id: [0-9a-f]{8}" trailer)))
+
+(def ^:private bad-lore
+  "Refused --lore values, each with a part of its refusal."
+  [["needs a value" ["--lore"]]
+   ["--lore needs 'Directive: <value>' or 'Rejected: <finding> | <reason>', got 'Constraint: x'" ["--lore" "Constraint: x"]]
+   ["--lore needs 'Directive: <value>' or 'Rejected: <finding> | <reason>', got 'no key'" ["--lore" "no key"]]
+   ["--lore needs 'Directive: <value>' or 'Rejected: <finding> | <reason>', got 'directive: x'" ["--lore" "directive: x"]]
+   ["--lore needs a value after 'Directive:'" ["--lore" "Directive:   "]]
+   ["--lore takes one line" ["--lore" "Directive: a\nb"]]
+   ["--lore Rejected needs '<finding> | <reason>', got 'a|b'" ["--lore" "Rejected: a|b"]]
+   ["--lore Rejected needs '<finding> | <reason>', got '| b'" ["--lore" "Rejected:  | b"]]])
+
+(describe "decision Lore"
+  (around [it] (on-work it))
+
+  (it "puts each --lore of kevin new on the created record, trimmed and in order"
+    (let [id (new-id "Add login" "--lore" " Directive: Operator chose feature, as advised: route feature "
+                     "--lore" "Rejected: gates falsifier | operator chose none")
+          created (git *dir* "rev-parse" "--short" (str "swarm/" id))
+          trailers (lore-trailers created)]
+      (should (lore-id? (first trailers)))
+      (should= ["Directive: Operator chose feature, as advised: route feature"
+                "Rejected: gates falsifier | operator chose none"]
+               (rest trailers))
+      (let [lines (str "LORE: " created " - Directive: Operator chose feature, as advised: route feature\n"
+                       "LORE: " created " - Rejected: gates falsifier | operator chose none")]
+        (should-contain lines (out task/show [id]))
+        (should-contain lines (out task/start [id])))))
+
+  (it "writes no Lore trailer on a created record without --lore"
+    (let [id (new-id "Add login")]
+      (should= [] (lore-trailers (str "swarm/" id)))))
+
+  (it "refuses a bad --lore on kevin new and creates no task"
+    (let [before (git *dir* "for-each-ref" "refs/heads/swarm/")]
+      (doseq [[text args] bad-lore]
+        (fails-with text #(task/new-task (into ["Add login"] args)))
+        (should= before (git *dir* "for-each-ref" "refs/heads/swarm/")))))
+
+  (it "puts each --lore of kevin approve after the --rejected trailers"
+    (let [id (new-id "Add login")]
+      (out task/review [id])
+      (should-contain (str "HANDOFF: " id " specifier -> coder")
+                      (out task/approve [id "--lore" " Directive: Operator chose approve " "--rejected" "C | d"
+                                         "--lore" "Rejected: approve | operator chose to approve over C"]))
+      (let [approval (git *dir* "rev-parse" "--short" (str "swarm/" id "^"))
+            trailers (lore-trailers approval)]
+        (should (lore-id? (first trailers)))
+        (should= ["Rejected: C | d" "Directive: Operator chose approve" "Rejected: approve | operator chose to approve over C"]
+                 (rest trailers))
+        (should-contain (str "LORE: " approval " - Directive: Operator chose approve") (out task/show [id])))))
+
+  (it "refuses a bad --lore on kevin approve and leaves the task waiting for approval"
+    (let [id (new-id "Add login")
+          tip #(git *dir* "rev-parse" (str "swarm/" id))]
+      (out task/review [id])
+      (let [before (tip)]
+        (doseq [[text args] bad-lore]
+          (fails-with text #(task/approve (into [id] args)))
+          (should= before (tip)))
+        (should= "approval" (:needs (store/state id))))))
+
+  (it "records kevin decide as a decision record and prints its LORE lines"
+    (let [id (new-id "Add login")
+          _ (out task/review [id])
+          printed (out task/decide [id "--lore" " Directive: Operator chose opus " "--lore" "Rejected: keep | operator chose opus"])
+          decision (git *dir* "rev-parse" "--short" (str "swarm/" id))
+          state (store/state id)]
+      (should= (str "LORE: " decision " - Lore-id: " (subs (first (lore-trailers decision)) 9) "\n"
+                    "LORE: " decision " - Directive: Operator chose opus\n"
+                    "LORE: " decision " - Rejected: keep | operator chose opus")
+               printed)
+      (should= (str "kevin decision: " id) (git *dir* "log" "-1" "--format=%s" decision))
+      (should (lore-id? (first (lore-trailers decision))))
+      (should= ["decision" "operator" "specifier" "approval" "specifier,coder,cleaner"]
+               ((juxt :record :from :stage :needs :route) state))
+      (should-contain "type: decision\nfrom: operator" (out task/show [id]))
+      (should-contain (str/join "\n" (rest (str/split-lines printed))) (out task/start [id]))
+      (should-contain (str "HANDOFF: " id " specifier -> coder") (out task/approve [id]))))
+
+  (it "records kevin decide on a spike at done and on a task that needs the operator"
+    (let [spike (new-id "Spike: Does it scale" "--route" "coder")
+          asked (new-id "Add login")]
+      (out task/start [spike])
+      (task/handoff [spike] {:reviewed? true})
+      (out task/ask [asked "Which page?"])
+      (doseq [id [spike asked]
+              :let [before (store/state id)]]
+        (should-contain "LORE: " (out task/decide [id "--lore" "Directive: Operator chose no follow-up"]))
+        (should= ((juxt :stage :needs :route :gates) before) ((juxt :stage :needs :route :gates) (store/state id))))))
+
+  (it "refuses kevin decide without a valid --lore, with another argument, on a finished task or when dispatched"
+    (let [id (new-id "Add login")
+          tip #(git *dir* "rev-parse" (str "swarm/" id))
+          before (tip)]
+      (doseq [[text args] (concat [["decide needs --lore \"<Key>: <value>\"" []]
+                                   ["unknown decide argument 'extra'" ["--lore" "Directive: x" "extra"]]]
+                                  bad-lore)]
+        (fails-with text #(task/decide (into [id] args)))
+        (should= before (tip)))
+      (with-redefs [shell/env (fn [name default] (if (= "KEVIN_DISPATCHED" name) "coder" default))]
+        (fails-with "decide is the operator's; the dispatched coder cannot run it"
+                    #(task/decide [id "--lore" "Directive: x"])))
+      (should= before (tip))
+      (fails-with "task id required" #(task/decide [])))
+    (let [id (done-task)]
+      (out task/finish [id])
+      (fails-with "is finished" #(task/decide [id "--lore" "Directive: x"])))))
