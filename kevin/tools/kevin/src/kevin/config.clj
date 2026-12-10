@@ -74,22 +74,27 @@
   [row]
   (= :stage (agents/kind row)))
 
+(defn- roles-where
+  "The roles of roles.conf whose row row? accepts, in file order."
+  [row?]
+  (map first (filter row? (rows "roles.conf"))))
+
 (defn- first-role
   "The first role of roles.conf that has flag, or nil."
   [flag]
-  (first (map first (filter #(flagged? flag %) (rows "roles.conf")))))
+  (first (roles-where #(flagged? flag %))))
 
 (defn pipeline
   "The roles a route can visit, in canonical order. Gate, spec-judge and
   advisor roles are not stages."
   []
-  (map first (filter stage-row? (rows "roles.conf"))))
+  (roles-where stage-row?))
 
 (defn gates
   "The gate roles in file order: subagents that audit a specification after
   the specifier's kevin review and before the operator approves it."
   []
-  (map first (filter gate-row? (rows "roles.conf"))))
+  (roles-where gate-row?))
 
 (defn spec-judge
   "The spec-judge role: the subagent that gives a spec verdict on each spec

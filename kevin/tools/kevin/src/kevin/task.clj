@@ -167,6 +167,17 @@
     (refuse (flow/gates-refusal label spec gate-roles))
     (flow/gates-value spec gate-roles)))
 
+(defn- created-fields
+  "The created record's fields: the flow's created record for the task id,
+  with each of the optional :gates, :lore, :fixes and :found-by that is given.
+  A :lore value comes with a Lore-id."
+  [id title body route {:keys [gates lore fixes found-by]}]
+  (cond-> (assoc (flow/created title body route) :task id)
+    gates (assoc :gates gates)
+    lore (assoc :lore-id (lore/new-id) :lore lore)
+    fixes (assoc :fixes fixes)
+    found-by (assoc :found-by found-by)))
+
 (defn new-task [[title & args]]
   (operator-only! "new")
   (let [complaint "new needs a title"]
@@ -183,11 +194,8 @@
             fixes (if (and fixes (not (record/pull-request? fixes))) (store/resolve-id fixes) fixes)
             title (record/one-line title)
             id (store/new-id title)]
-        (store/create! id (record/message (merge (cond-> (assoc (flow/created title body route) :task id)
-                                                   gates (assoc :gates gates)
-                                                   lore (assoc :lore-id (lore/new-id) :lore lore)
-                                                   fixes (assoc :fixes fixes)
-                                                   found-by (assoc :found-by found-by))
+        (store/create! id (record/message (merge (created-fields id title body route
+                                                                 {:gates gates :lore lore :fixes fixes :found-by found-by})
                                                  (store/recording-backend))))
         (println id)))))
 
