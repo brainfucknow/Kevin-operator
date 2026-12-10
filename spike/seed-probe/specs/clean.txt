@@ -1,0 +1,21 @@
+Add --min-length to the wordcount CLI
+
+Criteria:
+1. `python3 -m wordcount --min-length N FILE` prints only the words of N or
+   more characters, each with its count, sorted as today.
+2. Words shorter than N characters are not printed.
+3. Without --min-length, the output is unchanged.
+4. N must be a positive integer. For any other value the CLI prints an
+   error to stderr, prints nothing to stdout, and exits 2.
+5. `count_words` stays unchanged, per the operator's answer.
+
+QA:
+1. Create sample.txt containing "a bb ccc bb". Run
+   `python3 -m wordcount --min-length 2 sample.txt`. Expect exactly the two
+   lines "bb 2" and "ccc 1", and exit 0.
+2. Run `python3 -m wordcount sample.txt`. Expect exactly "a 1", "bb 2",
+   "ccc 1", and exit 0.
+3. Run `python3 -m wordcount --min-length 0 sample.txt`. Expect exit 2,
+   empty stdout and a message on stderr.
+
+Directive: The criteria and QA are in this commit body.

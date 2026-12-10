@@ -1,0 +1,10 @@
+RESTATEMENT: Add a --min-length N option to the wordcount CLI that prints only words of N or more characters, leaving count_words unchanged.
+
+1. DEFECT, HIGH: Criterion 4 does not say whether the error check on N runs before or after FILE is read, so a run with a bad N and a missing FILE has two possible outcomes.
+   Trigger words: "For any other value the CLI prints an error to stderr, prints nothing to stdout, and exits 2."
+   Example: `python3 -m wordcount --min-length 0 missing.txt` exits 2 under criterion 4, or exits 1 with a traceback if FILE is opened first.
+   Fix: State that N is validated before FILE is opened.
+2. DEFECT, LOW: "sorted as today" names no sort order in the text itself.
+   Trigger words: "sorted as today".
+   Example: a reader without the code cannot tell the order.
+   Fix: Say "sorted by word, as the CLI does today".
