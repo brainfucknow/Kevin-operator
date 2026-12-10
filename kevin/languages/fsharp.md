@@ -46,6 +46,15 @@ missing or blank declaration is exit 2 before tests run. A run that prints
 "No test matches the given testcase filter" found no test in the declared list;
 kevin-fs keeps dotnet's exit status.
 
+Only a `YoloDev.Expecto.TestSdk` adapter that honors `--filter` is supported:
+0.14.2 or later, except 1.0.0. Kevin reads the version each target framework
+resolves from `dotnet list <project> package --format json`. An unsupported
+version is exit 2 before tests run, and so is a version dotnet cannot report.
+This holds for `coverage` too: a failed restore of an Expecto project is not
+the coverage warning. A framework that resolves no adapter is not checked. The
+lookup ignores `dotnet test` arguments such as `-f` and `-p`. A `.slnf` or
+prebuilt-assembly target runs whole, without the lookup.
+
 ## Change scope and exit status
 
 Change scope includes committed, working-tree and untracked `.fs` changes
