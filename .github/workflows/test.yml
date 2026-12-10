@@ -13,10 +13,10 @@ jobs:
           path: |
             ~/.m2/repository
             ~/.gitlibs
-          key: deps-${{ runner.os }}-${{ github.job }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}
+          key: deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}
           restore-keys: |
-            deps-${{ runner.os }}-${{ github.job }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-
-            deps-${{ runner.os }}-${{ github.job }}-
+            deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-
+            deps-${{ github.job }}-${{ runner.os }}-
       - name: Install the oldest Babashka kevin supports
         env:
           BB_VERSION: 1.12.216
@@ -76,7 +76,7 @@ jobs:
           path: |
             ~/.m2/repository
             ~/.gitlibs
-          key: deps-${{ runner.os }}-${{ github.job }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-${{ github.run_id }}-${{ github.run_attempt }}
   kevin:
     runs-on: ubuntu-latest
     steps:
@@ -87,10 +87,10 @@ jobs:
           path: |
             ~/.m2/repository
             ~/.gitlibs
-          key: deps-${{ runner.os }}-${{ github.job }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}
+          key: deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}
           restore-keys: |
-            deps-${{ runner.os }}-${{ github.job }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-
-            deps-${{ runner.os }}-${{ github.job }}-
+            deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-
+            deps-${{ github.job }}-${{ runner.os }}-
       - name: No mutation manifests in the tree
         run: bash test/no_manifests.sh
       - name: Test the manifest guard
@@ -185,7 +185,7 @@ jobs:
           path: |
             ~/.m2/repository
             ~/.gitlibs
-          key: deps-${{ runner.os }}-${{ github.job }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-${{ github.run_id }}-${{ github.run_attempt }}
   workflows-python:
     runs-on: ubuntu-latest
     steps:
