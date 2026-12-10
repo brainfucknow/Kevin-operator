@@ -69,6 +69,11 @@
 (def ^:private spec-judge-row? (partial flagged? "spec-judge"))
 (def ^:private advisor-row? (partial flagged? "advisor"))
 
+(defn- stage-row?
+  "True when the row is a stage: agents/kind owns which flags are not stages."
+  [row]
+  (= :stage (agents/kind row)))
+
 (defn- first-role
   "The first role of roles.conf that has flag, or nil."
   [flag]
@@ -78,7 +83,7 @@
   "The roles a route can visit, in canonical order. Gate, spec-judge and
   advisor roles are not stages."
   []
-  (map first (remove #(or (gate-row? %) (spec-judge-row? %) (advisor-row? %)) (rows "roles.conf"))))
+  (map first (filter stage-row? (rows "roles.conf"))))
 
 (defn gates
   "The gate roles in file order: subagents that audit a specification after
@@ -114,22 +119,22 @@
   (when-not (some #{role} (map first (rows "roles.conf")))
     (shell/die "unknown role '" role "' (see kevin/roles.conf)")))
 
-(defn- role-flags [role]
-  (drop 3 (some #(when (= role (first %)) %) (rows "roles.conf"))))
+(defn- role-row [role]
+  (some #(when (= role (first %)) %) (rows "roles.conf")))
 
 (defn gate? [role]
-  (boolean (some #{"gate"} (role-flags role))))
+  (gate-row? (role-row role)))
 
 (defn spec-judge? [role]
-  (boolean (some #{"spec-judge"} (role-flags role))))
+  (spec-judge-row? (role-row role)))
 
 (defn advisor? [role]
-  (boolean (some #{"advisor"} (role-flags role))))
+  (advisor-row? (role-row role)))
 
 (defn sends-back?
   "True when the role may hand a task back to an earlier role on its route."
   [role]
-  (boolean (some #{"send-back"} (role-flags role))))
+  (flagged? "send-back" (role-row role)))
 
 (defn named-routes []
   (rows "routes.conf"))
@@ -167,7 +172,7 @@
   (let [route (shell/kevin-env "ROUTE" nil)]
     (cond route (resolve-route route)
           (field (named-routes) "feature" 2) (resolve-route "feature")
-          :else (let [roles (remove #(some #{"optional"} (role-flags %)) (pipeline))]
+          :else (let [roles (remove #(flagged? "optional" (role-row %)) (pipeline))]
                   (when (empty? roles) (shell/die "empty route"))
                   (str/join "," roles)))))
 

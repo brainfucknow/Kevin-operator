@@ -198,3 +198,39 @@
                          (= known
                             (record/task-trailer? line)
                             (boolean (re-find grep line)))))))))
+
+(def ^:private pad (gen/elements ["" " " "  " "\t"]))
+
+(def ^:private decision
+  "An operator decision text that lore-refusal accepts, with padding around its
+  key and value."
+  (gen/let [key (gen/elements ["Directive" "Rejected"])
+            finding sentence
+            reason sentence
+            before pad
+            after pad]
+    (str before key ":" after (if (= "Rejected" key) (str finding " | " reason) finding) after)))
+
+(describe "lore-refusal and lore-trailer"
+  (it "accept a decision and give a trimmed trailer that they accept again unchanged"
+    (should (passes? (prop/for-all [text decision]
+                       (let [line (record/lore-trailer (str/trim text))]
+                         (and (nil? (record/lore-refusal (str/trim text)))
+                              (nil? (record/lore-refusal line))
+                              (= line (record/lore-trailer line))
+                              (= line (str/trim line))))))))
+
+  (it "refuse any key but Directive and Rejected"
+    (should (passes? (prop/for-all [key (gen/such-that #(not (#{"Directive" "Rejected"} %)) word)
+                                    value sentence]
+                       (some? (record/lore-refusal (str key ": " value)))))))
+
+  (it "refuse a decision that spans lines"
+    (should (passes? (prop/for-all [text decision more sentence]
+                       (some? (record/lore-refusal (str (str/trim text) "\n" more)))))))
+
+  (it "accept a Rejected value exactly when rejected-refusal accepts it"
+    (should (passes? (prop/for-all [value (gen/one-of [sentence (gen/fmap #(str/join " | " %) (gen/vector sentence 2 3))
+                                                      (gen/fmap #(str % " | ") sentence)])]
+                       (= (nil? (record/rejected-refusal value))
+                          (nil? (record/lore-refusal (str "Rejected: " value)))))))))
