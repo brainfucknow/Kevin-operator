@@ -34,7 +34,7 @@
     (doseq [mtp? [false true]]
       (#'support/in-tree (cond-> {"A.sln" "" "B.slnx" "" "Loose.csproj" "<Project/>"
                                   "Nested/Filtered Suite.slnf" "{\"solution\":{\"path\":\"../A.sln\",\"projects\":[]}}"
-                                  "Tests/Tests.fsproj" (#'support/expecto-fsproj "")
+                                  "Tests/Tests.fsproj" (#'support/expecto-fsproj {})
                                   "Tests/bin/Debug/Tests.dll" "" "Tests/bin/Debug/Other.dll" ""}
                            mtp? (assoc "global.json" mtp-config))
         #(let [env (merge (coverage-env) {"LANGUAGE" "fsharp" "FAKE_TEST_PROJECTS" "Tests/Tests.fsproj"})
@@ -164,11 +164,12 @@
       (#'support/in-tree (cond-> {"Nested/Suite.slnx" ""
                                   "../Outside Tests/Expecto.fsproj" (#'support/declared "Laws")
                                   "Tests/Trait.fsproj" support/xunit-fsproj
-                                  "Loose.fsproj" (#'support/expecto-fsproj "")}
+                                  "Lib/Lib.fsproj" "<Project/>"
+                                  "Loose.fsproj" (#'support/expecto-fsproj {})}
                            mtp? (assoc "global.json" mtp-config))
         #(let [env (merge (coverage-env)
                           {"LANGUAGE" "fsharp"
-                           "FAKE_SOLUTION_LIST" "Project(s)\n----------\n../../Outside Tests/Expecto.fsproj\n../Tests/Trait.fsproj"})
+                           "FAKE_SOLUTION_LIST" "Project(s)\n----------\n../../Outside Tests/Expecto.fsproj\n../Lib/Lib.fsproj\n../Tests/Trait.fsproj"})
                target (if mtp? ["--solution=Nested/Suite.slnx"] ["Nested"])
                project-prefix (if mtp? "--project " "")
                suffix " --results-directory Loose.fsproj -- Nested/Suite.slnx"]
