@@ -23,9 +23,9 @@
       (conj "-getItem:PackageReference")))
 
 (defn- evaluation-json
-  "The JSON object of a captured evaluation that exited 0, or nil; nil when there is no evaluation."
+  "The JSON object of a captured evaluation that exited 0, or nil."
   [{:keys [exit out]}]
-  (let [parsed (when (= 0 exit)(try (json/parse-string out) (catch Exception _ nil)))]
+  (let [parsed (when (= 0 exit) (try (json/parse-string out) (catch Exception _ nil)))]
     (when (map? parsed) parsed)))
 
 (defn- evaluated-properties
