@@ -217,7 +217,21 @@
         (let [{:keys [status err]} (support/captured #(dispatch/dispatch ["spec-judge" id "claude"]))]
           (should= 1 status)
           (should-contain "'spec-judge' is the spec-judge: it needs the spec revision's gate reports and runs only as a subagent of the session" err)))
-      (should= false @started))))
+      (should= false @started)))
+
+  (it "refuses the advisor on every backend without starting one or recording"
+    (support/write-conf! *dir* "roles.conf" "specifier frontier subagent\nadvisor strong subagent advisor\ncoder strong subagent\ncleaner fast subagent\n")
+    (prompts! "advisor")
+    (let [started (atom false)
+          id (new-id "Advised" "-m" "x")
+          tip (git *dir* "rev-parse" (str "swarm/" id))]
+      (with-redefs [p/shell (backend-shell (fn [_] (reset! started true) {:exit 0}))]
+        (doseq [backend ["claude" "codex" "copilot" "mistral"]]
+          (let [{:keys [status err]} (support/captured #(dispatch/dispatch ["advisor" id backend]))]
+            (should= 1 status)
+            (should-contain "'advisor' is the advisor: it advises the operator in the session and runs only as a subagent of the session" err))))
+      (should= false @started)
+      (should= tip (git *dir* "rev-parse" (str "swarm/" id))))))
 
 (describe "run"
   (around [it] (with-repo it))

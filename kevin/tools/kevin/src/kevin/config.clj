@@ -68,11 +68,14 @@
 (defn- spec-judge-row? [row]
   (boolean (some #{"spec-judge"} (drop 3 row))))
 
+(defn- advisor-row? [row]
+  (boolean (some #{"advisor"} (drop 3 row))))
+
 (defn pipeline
-  "The roles a route can visit, in canonical order. Gate and spec-judge roles
-  are not stages."
+  "The roles a route can visit, in canonical order. Gate, spec-judge and
+  advisor roles are not stages."
   []
-  (map first (remove #(or (gate-row? %) (spec-judge-row? %)) (rows "roles.conf"))))
+  (map first (remove #(or (gate-row? %) (spec-judge-row? %) (advisor-row? %)) (rows "roles.conf"))))
 
 (defn gates
   "The gate roles in file order: subagents that audit a specification after
@@ -85,6 +88,12 @@
   revision's gate findings. nil when roles.conf has none."
   []
   (first (map first (filter spec-judge-row? (rows "roles.conf")))))
+
+(defn advisor
+  "The advisor role: the subagent that advises the operator at each decision
+  the orchestrator relays. nil when roles.conf has none."
+  []
+  (first (map first (filter advisor-row? (rows "roles.conf")))))
 
 (defn role-field [role column]
   (field (rows "roles.conf") role column))
@@ -111,6 +120,9 @@
 (defn spec-judge? [role]
   (boolean (some #{"spec-judge"} (role-flags role))))
 
+(defn advisor? [role]
+  (boolean (some #{"advisor"} (role-flags role))))
+
 (defn sends-back?
   "True when the role may hand a task back to an earlier role on its route."
   [role]
@@ -136,6 +148,8 @@
                   (shell/die "'" role "' in route '" spec "' is a gate, not a stage; it runs at the specification gate"))
                 (when (and (neg? index) (= role (spec-judge)))
                   (shell/die "'" role "' in route '" spec "' is a spec-judge, not a stage; it runs at the specification gate"))
+                (when (and (neg? index) (= role (advisor)))
+                  (shell/die "'" role "' in route '" spec "' is the advisor, not a stage; it advises the operator"))
                 (when (neg? index)
                   (shell/die "unknown role '" role "' in route '" spec "' (see kevin/roles.conf)"))
                 (when (<= index last)
@@ -182,8 +196,8 @@
 
 (defn- flag-problems [role runs flags]
   (concat
-    (for [flag (distinct flags) :when (not (#{"optional" "gate" "spec-judge" "send-back"} flag))]
-      (str "roles.conf: '" role "' has unknown flag '" flag "' (only optional, gate, spec-judge, send-back)"))
+    (for [flag (distinct flags) :when (not (#{"optional" "gate" "spec-judge" "advisor" "send-back"} flag))]
+      (str "roles.conf: '" role "' has unknown flag '" flag "' (only optional, gate, spec-judge, advisor, send-back)"))
     (for [[flag n] (frequencies flags) :when (> n 1)]
       (str "roles.conf: '" role "' repeats flag '" flag "'"))
     (when (some #{"gate"} flags)
@@ -195,7 +209,12 @@
       (cond-> []
         (some #{"optional" "gate"} flags) (conj (str "roles.conf: '" role "' is a spec-judge and cannot also be optional or gate"))
         (not= "subagent" runs) (conj (str "roles.conf: '" role "' is a spec-judge and must run as subagent"))
-        (some #{"send-back"} flags) (conj (str "roles.conf: '" role "' is a spec-judge and cannot also be send-back"))))))
+        (some #{"send-back"} flags) (conj (str "roles.conf: '" role "' is a spec-judge and cannot also be send-back"))))
+    (when (some #{"advisor"} flags)
+      (cond-> []
+        (some #{"optional" "gate" "spec-judge"} flags) (conj (str "roles.conf: '" role "' is an advisor and cannot also be optional, gate or spec-judge"))
+        (not= "subagent" runs) (conj (str "roles.conf: '" role "' is an advisor and must run as subagent"))
+        (some #{"send-back"} flags) (conj (str "roles.conf: '" role "' is an advisor and cannot also be send-back"))))))
 
 (defn- added-role-problem
   "Why the prompt of a role that the project adds is unusable, or nil."
@@ -205,6 +224,7 @@
         text (when (fs/exists? file) (slurp file))]
     (cond
       (some #{"spec-judge"} flags) (str "roles.conf: '" role "' is a spec-judge; only a runtime role can be")
+      (some #{"advisor"} flags) (str "roles.conf: '" role "' is an advisor; only a runtime role can be")
       (nil? text) (str label ": missing role prompt for '" role "'")
       (not (and (str/starts-with? text "#") (agents/summary text))) (str label ": needs a title line and a summary line"))))
 
@@ -227,14 +247,19 @@
       (not (#{"subagent" "session"} runs)) (conj (str "roles.conf: '" role "' runs-as must be subagent or session, not '" runs "'"))
       true (into (some-> (prompt-problem role flags known) vector)))))
 
-(defn- second-spec-judges []
-  (for [role (rest (map first (filter spec-judge-row? (rows "roles.conf"))))]
-    (str "roles.conf: '" role "' is a second spec-judge; roles.conf has one")))
+(defn- seconds
+  "A problem for each row after the first that (row? row) accepts: kind names
+  the role that roles.conf has at most one of."
+  [row? kind]
+  (for [role (rest (map first (filter row? (rows "roles.conf"))))]
+    (str "roles.conf: '" role "' is a second " kind "; roles.conf has one")))
 
 (defn- check-roles []
   (if-not (fs/exists? (conf-file "roles.conf"))
     ["roles.conf: missing"]
-    (cond-> (into (scan (rows "roles.conf") (partial check-role (runtime-roles))) (second-spec-judges))
+    (cond-> (-> (scan (rows "roles.conf") (partial check-role (runtime-roles)))
+                (into (seconds spec-judge-row? "spec-judge"))
+                (into (seconds advisor-row? "advisor")))
       (empty? (pipeline)) (conj "roles.conf: no roles"))))
 
 (defn- route-problem [route]

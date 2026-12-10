@@ -75,6 +75,10 @@
                   :when (fs/exists? file)]
               (agents/summary (slurp (str file))))))
 
+(def ^:private install-kinds
+  "The kinds of agent that the removed committed install wrote."
+  [:stage :gate :spec-judge])
+
 (defn- generated
   "Path to the set of normalized texts that kevin generated for the roles of
   the project's roles.conf, from the current and the legacy templates, with the
@@ -83,7 +87,7 @@
   (reduce (fn [acc [path text]] (update acc path (fnil conj #{}) (normalized path text)))
           {}
           (for [[role tier] rows
-                kind (keys agents/kinds)
+                kind install-kinds
                 use (agents/uses kind)
                 templates ["" "legacy/"]
                 summary (summaries root role)

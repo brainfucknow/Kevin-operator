@@ -26,8 +26,10 @@
   (write! ".claude-plugin/plugin.json" "{\"name\": \"kevin\", \"version\": \"0.2.0\"}\n"))
 
 (defn- write-gate! []
-  (write-conf! *dir* "roles.conf" "specifier frontier subagent\nfalsifier strong subagent gate\nspec-judge strong subagent spec-judge\ncoder strong subagent\ncleaner fast session\n")
+  (write-conf! *dir* "roles.conf" (str "specifier frontier subagent\nfalsifier strong subagent gate\nspec-judge strong subagent spec-judge\n"
+                                       "advisor strong subagent advisor\ncoder strong subagent\ncleaner fast session\n"))
   (write! "kevin/roles/falsifier.md" "# falsifier\n\nAudits a specification.\n")
+  (write! "kevin/roles/advisor.md" "# advisor\n\nAdvises the operator.\n")
   (write! "kevin/roles/spec-judge.md" "# spec-judge\n\nRules on a spec revision.\n"))
 
 (describe "kevin adapters"
@@ -73,7 +75,7 @@
     (should-not (fs/exists? (fs/path *dir* "ai.mistral.vibe/agents/specifier.toml")))
     (should (fs/exists? (fs/path *dir* "ai.mistral.vibe/agents/coder.toml"))))
 
-  (it "gives gates and the spec-judge their own templates and read-only tools"
+  (it "gives gates, the spec-judge and the advisor their own templates and read-only tools"
     (source-checkout!)
     (write-gate!)
     (should= 0 (:status (captured #(adapters/adapters []))))
@@ -81,6 +83,12 @@
     (should-contain "\ntools: Read, Grep, Glob, Bash\n" (read "agents/falsifier.md"))
     (should-contain "\ntools: [\"read\", \"search\", \"shell\"]\n" (read ".github/plugin/agents/spec-judge.agent.md"))
     (should-contain "Read `<home>/roles/spec-judge.md`" (read "agents/spec-judge.md"))
+    (should-contain "You are the Kevin `advisor` advisor." (read "agents/advisor.md"))
+    (should-contain "Read `<home>/roles/advisor.md`" (read "agents/advisor.md"))
+    (should-contain "Use when the orchestrator needs advice for an operator decision." (read "agents/advisor.md"))
+    (should-contain "\ntools: Read, Grep, Glob, Bash\n" (read "agents/advisor.md"))
+    (should-contain "\ntools: [\"read\", \"search\", \"shell\"]\n" (read ".github/plugin/agents/advisor.agent.md"))
+    (should-contain "enabled_tools = [\"read_file\", \"grep\", \"glob\", \"bash\"]\n" (read "ai.mistral.vibe/agents/advisor.toml"))
     (should-not-contain "tools:" (read "agents/coder.md")))
 
   (it "counts Unicode code points, not UTF-16 code units, for the description length"
@@ -127,7 +135,7 @@
       (should= before (files))))
 
   (it "names no project path of the runtime in any template"
-    (doseq [template ["adapter.md" "gate-adapter.md" "spec-judge-adapter.md"]
+    (doseq [template ["adapter.md" "gate-adapter.md" "spec-judge-adapter.md" "advisor-adapter.md"]
             :let [text (shell/template template)]]
       (should-not-contain "kevin/bin/kevin" text)
       (should-not-contain "kevin/roles/" text)

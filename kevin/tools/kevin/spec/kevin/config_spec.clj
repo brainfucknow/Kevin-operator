@@ -116,7 +116,9 @@
                (added-role! project runtime "designer strong subagent" "Draws.\n\nMore.\n")
                (should= [1 ["CHECK: kevin/roles/designer.md: needs a title line and a summary line"]] (check-lines))
                (added-role! project runtime "designer strong subagent spec-judge" "# designer\n\nJudges.\n")
-               (should= [1 ["CHECK: roles.conf: 'designer' is a spec-judge; only a runtime role can be"]] (check-lines)))))
+               (should= [1 ["CHECK: roles.conf: 'designer' is a spec-judge; only a runtime role can be"]] (check-lines))
+               (added-role! project runtime "designer strong subagent advisor" "# designer\n\nAdvises.\n")
+               (should= [1 ["CHECK: roles.conf: 'designer' is an advisor; only a runtime role can be"]] (check-lines)))))
 
   (it "names the prompt of a runtime role in the runtime and of an added role in the checkout"
     (in-dirs (fn [project runtime]
@@ -211,8 +213,8 @@
       (conf "routes.conf" "feature coder\n")
       (doseq [[flags problem] [["optional optional" "repeats flag 'optional'"]
                                 ["optional loud" "unknown flag 'loud'"]
-                                ["audit" "roles.conf: 'coder' has unknown flag 'audit' (only optional, gate, spec-judge, send-back)"]
-                                ["optional audit" "roles.conf: 'coder' has unknown flag 'audit' (only optional, gate, spec-judge, send-back)"]]]
+                                ["audit" "roles.conf: 'coder' has unknown flag 'audit' (only optional, gate, spec-judge, advisor, send-back)"]
+                                ["optional audit" "roles.conf: 'coder' has unknown flag 'audit' (only optional, gate, spec-judge, advisor, send-back)"]]]
         (conf "roles.conf" (str "coder strong subagent " flags "\n"))
         (let [[status _ errors] (check)]
           (should= 1 status)
@@ -306,7 +308,7 @@
       (conf "roles.conf" "specifier strong session\nreferee strong subagent judge\ncoder strong subagent\nqa fast subagent\n")
       (let [[status _ errors] (check)]
         (should= 1 status)
-        (should (some #(str/includes? % "roles.conf: 'referee' has unknown flag 'judge' (only optional, gate, spec-judge, send-back)") errors))))
+        (should (some #(str/includes? % "roles.conf: 'referee' has unknown flag 'judge' (only optional, gate, spec-judge, advisor, send-back)") errors))))
 
     (it "refuses a route that names the spec-judge"
       (spit (str (fs/path *dir* "kevin/roles/spec-judge.md")) "fixture")
@@ -315,6 +317,45 @@
       (let [[status _ errors] (check)]
         (should= 1 status)
         (should (some #(str/includes? % "routes.conf: feature: 'spec-judge' in route 'specifier,spec-judge,coder,qa' is a spec-judge, not a stage") errors)))))
+
+  (context "advisor role"
+    (it "keeps the advisor off the pipeline, the gates and the routes"
+      (doseq [role ["falsifier" "spec-judge" "advisor"]] (spit (str (fs/path *dir* "kevin/roles" (str role ".md"))) "fixture"))
+      (conf "roles.conf" (str "specifier strong session\nfalsifier strong subagent gate\nspec-judge strong subagent spec-judge\n"
+                              "advisor strong subagent advisor\ncoder strong subagent\nqa fast subagent\n"))
+      (should= ["specifier" "coder" "qa"] (config/pipeline))
+      (should= ["falsifier"] (config/gates))
+      (should= "spec-judge" (config/spec-judge))
+      (should (config/advisor? "advisor"))
+      (should-not (config/advisor? "spec-judge"))
+      (should-not (config/gate? "advisor"))
+      (should-not (config/spec-judge? "advisor"))
+      (should= nil (config/require-agent "advisor"))
+      (should-throw clojure.lang.ExceptionInfo "unknown role 'advisor' (see kevin/roles.conf)" (config/require-role "advisor"))
+      (should-throw clojure.lang.ExceptionInfo "'advisor' in route 'specifier,advisor,coder' is the advisor, not a stage; it advises the operator"
+                    (config/resolve-route "specifier,advisor,coder"))
+      (should= [0 "CHECK: ok (3 roles, 2 routes)\n" [""]] (check)))
+
+    (it "refuses an advisor that is also optional, gate, spec-judge or send-back, runs in session, or comes twice"
+      (doseq [role ["advisor" "counsel"]] (spit (str (fs/path *dir* "kevin/roles" (str role ".md"))) "fixture"))
+      (doseq [[rows problem] [["advisor strong subagent optional advisor" "'advisor' is an advisor and cannot also be optional, gate or spec-judge"]
+                              ["advisor strong subagent gate advisor" "'advisor' is an advisor and cannot also be optional, gate or spec-judge"]
+                              ["advisor strong subagent spec-judge advisor" "'advisor' is an advisor and cannot also be optional, gate or spec-judge"]
+                              ["advisor strong subagent advisor send-back" "'advisor' is an advisor and cannot also be send-back"]
+                              ["advisor strong session advisor" "'advisor' is an advisor and must run as subagent"]
+                              ["advisor strong subagent advisor\ncounsel strong subagent advisor" "'counsel' is a second advisor; roles.conf has one"]]]
+        (conf "roles.conf" (str "specifier strong session\n" rows "\ncoder strong subagent\nqa fast subagent\n"))
+        (let [[status _ errors] (check)]
+          (should= 1 status)
+          (should (some #(str/includes? % problem) errors)))))
+
+    (it "refuses a route that names the advisor"
+      (spit (str (fs/path *dir* "kevin/roles/advisor.md")) "fixture")
+      (conf "roles.conf" "specifier strong session\nadvisor strong subagent advisor\ncoder strong subagent\nqa fast subagent\n")
+      (conf "routes.conf" "feature specifier,advisor,coder,qa\n")
+      (let [[status _ errors] (check)]
+        (should= 1 status)
+        (should (some #(str/includes? % "routes.conf: feature: 'advisor' in route 'specifier,advisor,coder,qa' is the advisor, not a stage") errors)))))
 
   (context "check"
     (it "accepts a valid catalogue, the bbmain kind and the coverage rewrite"
@@ -351,7 +392,7 @@
                 "CHECK: roles.conf: role 'specifier' listed twice"
                 "CHECK: roles.conf: 'coder' uses unknown tier 'weak' (see tiers.conf)"
                 "CHECK: roles.conf: 'coder' runs-as must be subagent or session, not 'robot'"
-                "CHECK: roles.conf: 'qa' has unknown flag 'flag' (only optional, gate, spec-judge, send-back)"
+                "CHECK: roles.conf: 'qa' has unknown flag 'flag' (only optional, gate, spec-judge, advisor, send-back)"
                 "CHECK: roles.conf: 'x' needs <role> <tier> <runs-as> [optional] [send-back]"
                 "CHECK: routes.conf: route 'feature' listed twice"
                 "CHECK: routes.conf: feature: route 'qa,specifier' is out of order; follow kevin/roles.conf: specifier,Bad,done,specifier,coder,qa,x"

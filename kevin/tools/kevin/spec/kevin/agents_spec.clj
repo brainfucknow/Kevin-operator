@@ -6,6 +6,7 @@
 (def ^:private roles
   [["specifier" "frontier" "session"]
    ["falsifier" "strong" "subagent" "gate"]
+   ["advisor" "strong" "subagent" "advisor"]
    ["coder" "strong" "subagent"]
    ["cleaner" "fast" "subagent"]])
 
@@ -44,6 +45,9 @@
 
   (it "names the kind, and the description holds the summary and when to use the agent"
     (should= :gate (:kind (fields "claude" roles tiers "falsifier")))
+    (should= :advisor (:kind (fields "claude" roles tiers "advisor")))
+    (should= "Kevin advisor advisor. Cleans up. Use when the orchestrator needs advice for an operator decision."
+             (:description (fields "claude" roles tiers "advisor")))
     (should= :stage (:kind (fields "claude" roles tiers "coder")))
     (should= "Kevin cleaner role. Cleans up. Use for a task whose stage is cleaner."
              (:description (fields "claude" roles tiers "cleaner")))))
