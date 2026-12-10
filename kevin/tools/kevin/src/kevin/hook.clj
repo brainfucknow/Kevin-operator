@@ -3,6 +3,7 @@
   worktrees."
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
+            [kevin.config :as config]
             [kevin.lore :as lore]
             [kevin.record :as record]
             [kevin.installed :as installed]
@@ -52,9 +53,21 @@
   (let [char (shell/chomp (:out (shell/run {} "git" "config" "--get" "core.commentChar")))]
     (if (or (str/blank? char) (= "auto" char)) "#" char)))
 
+(def ^:private orchestrator
+  "The operator's session: it signs commits but is not in roles.conf."
+  "orchestrator")
+
+(defn- require-signer
+  "Refuses a role that may not sign a commit: anything but a stage role,
+  the orchestrator and done."
+  [role]
+  (when-not (#{orchestrator "done"} role)
+    (config/require-role role)))
+
 (defn commit-msg
   "Refuses a commit message in file whose trailer block has a Kevin-
-  trailer; only kevin writes those. Otherwise adds the byline for role and a
+  trailer; only kevin writes those. Then refuses a role that is not a stage,
+  the orchestrator or done. Otherwise adds the byline for role and a
   Lore-id, as kevin.lore/sign-commit does, except at stage done. git
   interpret-trailers finds the trailer block as git log reads it: a --- line in
   the message is text, not a patch divider."
@@ -66,6 +79,7 @@
         keys (keep lore/trailer-key trailers)]
     (when-let [key (record/record-trailer keys)]
       (shell/die key " is a Kevin record trailer; only kevin writes those"))
+    (require-signer role)
     (when (not= "done" role)
       (let [signed (lore/sign-commit message (comment-char) role keys lore/new-id)]
         (when (not= signed message)
