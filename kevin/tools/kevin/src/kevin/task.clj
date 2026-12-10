@@ -387,7 +387,8 @@
       (let [rec (write! id "changes-requested" "operator"
                         (fn [state] (refuse (flow/approval-refusal state)) {:text text :needs "none"}))]
         (println (str "REJECTED: " id " stays at stage:" (:stage rec)))
-        (print-total-growth-warnings id)))))
+        (when (= "specifier" (:stage rec))
+          (print-total-growth-warnings id))))))
 
 (defn spec-verdict
   "Records the spec-judge's spec verdict on the newest spec revision. Continue
