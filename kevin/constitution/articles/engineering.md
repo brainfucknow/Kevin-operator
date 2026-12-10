@@ -40,6 +40,7 @@
 - Work in small, reviewable increments.
 - Prefer the simplest design that supports the current behavior and leaves clear options for the next step.
 - Keep tests close to the behavior being changed.
+- Before you change code that no test covers, pin the current observable behavior that the change must keep with characterization tests, and commit them before the change.
 - Separate testable modules from environmentally unsuitable modules that open GUIs, depend on external devices, throw environment errors, emit system errors, or hang under automated tests. Maximize testable code and minimize the unsuitable boundary.
 - IO-near modules must call existing high-level policy and translate the result, not recompute the same domain answer.
 - Ask the toolchain (dotnet, msbuild, maven, the package manager) for its facts instead of re-implementing its rules in wrapper code.
