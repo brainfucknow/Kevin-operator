@@ -103,12 +103,14 @@
   "Reads a commit's numstat tail fields, returning [rows remaining-fields].
   Under -z git NUL-terminates every row as `added\\tremoved\\tpath`; a
   rename's two paths are two extra fields after its empty-path row, and a
-  binary row is `-\\t-\\tpath`. Only the [added removed] pair is kept."
+  binary row is `-\\t-\\tpath`. git does not quote a path, so the row splits
+  at its first two tabs only: the rest, tabs included, is the path. Only the
+  [added removed] pair is kept."
   [fields]
   (loop [fields fields rows []]
     (if (or (empty? fields) (not (str/includes? (first fields) "\t")))
       [rows fields]
-      (let [[added removed path] (str/split (str/replace (first fields) #"^\n" "") #"\t" -1)]
+      (let [[added removed path] (str/split (str/replace (first fields) #"^\n" "") #"\t" 3)]
         (if (= "" (or path ""))
           (recur (drop 3 fields) (conj rows [added removed]))
           (recur (rest fields) (conj rows [added removed])))))))
