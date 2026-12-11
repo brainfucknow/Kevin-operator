@@ -27,13 +27,18 @@ mutation report with the same changed-file scope.
   `yarn.lock`, or `bun.lock`/`bun.lockb`.
 - Project tools run through that manager (`npx --no-install`, `pnpm exec`,
   `yarn`, or `bunx`); jscpd always uses `npx --yes jscpd@4`.
-- `test`, `property`, and `coverage` prefer Vitest, then Jest, from either
-  dependency section. `mutate` and `tools` prefer Jest when both are listed;
-  `tools` installs Vitest when neither exists.
-- The current directory's `package.json` is the scope. Workspaces and
-  monorepos are unsupported.
+- `test`, `property`, and `coverage` prefer Vitest, then Jest. `mutate` and
+  `tools` prefer Jest, then Vitest. A runner listed in `dependencies` or
+  `devDependencies` comes first. When neither is listed, the runner is the
+  first in that order whose file `node_modules/.bin/<runner>` exists.
+  `tools` installs Vitest when neither place has a runner.
+  An unlisted runner found in `node_modules/.bin` runs with the project's
+  own configuration only.
+- The current directory's `package.json` and `node_modules/.bin` are the
+  scope. Workspaces and monorepos are unsupported.
 
-`tools` installs the runner and coverage package, TypeScript, the complexity
+`tools` installs the runner unless it is listed or in `node_modules/.bin`.
+It also installs the coverage package, TypeScript, the complexity
 linter, Stryker core and runner plugin, fast-check, and Stryker's TypeScript
 checker when `tsconfig.json` exists. It selects ESLint plus typescript-eslint
 only when ESLint is already listed without oxlint; otherwise it selects oxlint.

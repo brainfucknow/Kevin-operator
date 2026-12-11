@@ -67,11 +67,13 @@ the tool sources. A project commits only its configuration.
 | Copilot CLI | `.github/plugin/plugin.json` | `.github/plugin/marketplace.json` |
 | Mistral Vibe | `plugin.json` (Agent Plugins 1.0, at the plugin root) | `~/.vibe/plugins/kevin` or `./.vibe/plugins/kevin` |
 
-All four load `skills/swarm/SKILL.md` and `skills/dotnet-metrics/SKILL.md`,
-and `ai.mistral.vibe/agents` is the Vibe extension. Start with
-`/kevin:swarm <feature request>` in Claude Code or Mistral Vibe, `$swarm` in
-Codex, or `/swarm` in Copilot. The `dotnet-metrics` skill analyzes existing
-C#, F# and VB.NET code and reports what it needs first. In Vibe run
+All four load `skills/swarm/SKILL.md`, `skills/dotnet-metrics/SKILL.md` and
+`skills/test-analysis/SKILL.md`, and `ai.mistral.vibe/agents` is the Vibe
+extension. Start with `/kevin:swarm <feature request>` in Claude Code or
+Mistral Vibe, `$swarm` in Codex, or `/swarm` in Copilot. The `dotnet-metrics`
+skill analyzes existing C#, F# and VB.NET code and reports what it needs
+first. The `test-analysis` skill inventories the tests of that code and
+reports what the suite shows. In Vibe run
 `/reload-plugins` after installing or updating the plugin.
 
 ### Project files
@@ -124,6 +126,23 @@ For the default `feature` route, the session orchestrates:
 history. See the [runtime guide](kevin/README.md) for commands and the
 [handoff protocol](kevin/handoff-protocol.md) for approval, recovery,
 and sharing rules.
+
+### With Matt Pocock's skills
+
+[mattpocock/skills](https://github.com/mattpocock/skills) settle what to
+build; Kevin builds it.
+
+- Run `/grill-with-docs` before `/swarm`. Commit `GLOSSARY.md` and the ADRs
+  on the base branch first, because task branches start from `HEAD`. Name
+  them in the request so the roles use their terms and decisions.
+- Paste the text of a spec from `/to-spec` into the request. An issue
+  reference alone is not enough: no role reads the issue tracker. When the
+  spec names the exact behavior and how to check it, choose the `code-qa`
+  route.
+- Start one task for each ticket from `/to-tickets`. Start a blocked
+  ticket's task only after the tasks of its blocking tickets are merged into
+  the base branch and the main checkout has pulled them.
+- Do not run `/implement` or `/implement-spec` on work a Kevin task builds.
 
 ## Harness integration
 

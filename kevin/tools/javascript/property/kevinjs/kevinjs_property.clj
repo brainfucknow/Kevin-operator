@@ -63,14 +63,14 @@
 (defspec tools-adds-only-the-chosen-linters-packages-and-then-nothing-more trials
   (prop/for-all [package package-with-tools tsconfig? gen/boolean]
     (let [linter (pkg/complexity-linter package)
-          wanted (set (pkg/tool-packages package tsconfig?))
-          missing (pkg/missing-packages package tsconfig?)
+          wanted (set (pkg/tool-packages package tsconfig? (constantly false)))
+          missing (pkg/missing-packages package tsconfig? (constantly false))
           installed (update package "devDependencies" merge (zipmap missing (repeat "1")))]
       (and (= (= "oxlint" linter) (contains? wanted "oxlint"))
            (= (= "eslint" linter) (contains? wanted "eslint") (contains? wanted "typescript-eslint"))
            (not-any? (listed package) missing)
            (= linter (pkg/complexity-linter installed))
-           (= [] (pkg/missing-packages installed tsconfig?))))))
+           (= [] (pkg/missing-packages installed tsconfig? (constantly false)))))))
 
 ;; Complexity messages
 

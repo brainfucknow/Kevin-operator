@@ -887,6 +887,17 @@ kevin reject "$jw" "more" >/dev/null
 git -C ".worktrees/$jw" commit -q --allow-empty -m "$(printf 'Rework\n1\n2\n3\n4\n5')"
 kevin review "$jw" >/dev/null
 assert_eq "reject prints the WARNING after REJECTED and is not refused" "$(kevin reject "$jw" "back again")" "$(printf 'REJECTED: %s stays at stage:specifier\nWARNING: total growth 63%% over spec revision 1 (11); more than half over across operator send-backs' "$jw")"
+git -C ".worktrees/$jw" commit -q --allow-empty -m "Rework again"
+kevin review "$jw" >/dev/null
+kevin approve "$jw" >/dev/null
+kevin start "$jw" >/dev/null
+git -C ".worktrees/$jw" commit -q --allow-empty -m "Code"
+kevin review "$jw" >/dev/null
+reject_err="$scratch/reject.err"
+assert_eq "reject at a later stage prints no WARNING" "$(kevin reject "$jw" "redo" 2>"$reject_err")" "REJECTED: $jw stays at stage:coder"
+assert_eq "reject at a later stage writes nothing to stderr" "$(cat "$reject_err")" ""
+assert_match "reject at a later stage writes the changes-requested record" "$(kevin show "$jw" | tail -n 8)" "^type: changes-requested$"
+assert_eq "spec-revisions still ends with the WARNING and NOTE at a later stage" "$(kevin spec-revisions "$jw" | tail -n 2 | cut -d: -f1)" "$(printf 'WARNING\nNOTE')"
 assert_eq "a task without a review has no spec revisions" "$(kevin spec-revisions "$(kevin new "Unreviewed" -m x)")" "NO_SPEC_REVISIONS"
 
 # old records: type verdict and SwarmForge-Verdict read as the new ones
@@ -1101,6 +1112,7 @@ for marketplace in .claude-plugin/marketplace.json .agents/plugins/marketplace.j
 done
 [ -f "$HERE/skills/swarm/SKILL.md" ] && pass "the plugin ships the swarm skill" || fail "the plugin has no skills/swarm/SKILL.md"
 [ -f "$HERE/skills/dotnet-metrics/SKILL.md" ] && pass "the plugin ships the dotnet-metrics skill" || fail "the plugin has no skills/dotnet-metrics/SKILL.md"
+[ -f "$HERE/skills/test-analysis/SKILL.md" ] && pass "the plugin ships the test-analysis skill" || fail "the plugin has no skills/test-analysis/SKILL.md"
 
 # option-like free arguments of new/ask/answer/reject (issue #122)
 opt="$(kevin new "Option probe" -m x)"

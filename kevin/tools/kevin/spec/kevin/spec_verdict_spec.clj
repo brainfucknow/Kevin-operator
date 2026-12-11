@@ -145,7 +145,14 @@
             state (store/state id)]
         (should= ["changes-requested" "operator"] ((juxt :record :from) state))
         (should-contain (str "REJECTED: " id " stays at stage:specifier") reject-out)
-        (should-contain "WARNING: total growth 80% over spec revision 1 (10); more than half over across operator send-backs" reject-out))))
+        (should-contain "WARNING: total growth 80% over spec revision 1 (10); more than half over across operator send-backs" reject-out))
+      (rework! id 0)
+      (out task/approve [id])
+      (out task/start [id])
+      (commit! id "Code")
+      (out task/review [id])
+      (should= (str "REJECTED: " id " stays at stage:coder") (out task/reject [id "redo"]))
+      (should-contain "WARNING: total growth" (revisions-of id))))
 
   (it "refuses continue with the growth line when the spec revision is over the limit"
     (let [id (reviewed-task)]

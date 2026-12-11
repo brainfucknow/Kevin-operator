@@ -11,7 +11,10 @@ Feature: kevin-js mutate
   NoCoverage mutant and exits 1 when there is any. Without --all it judges
   only the mutants in the changed source files, because an incremental
   report keeps mutants from earlier runs on other files. --report-only
-  re-reads the last report with the same scope.
+  re-reads the last report with the same scope. The Stryker runner is jest
+  when package.json lists it, else vitest when listed; if it lists neither,
+  jest when the file node_modules/.bin/jest exists in the current directory,
+  else vitest when node_modules/.bin/vitest exists.
 
   Background:
     Given a task worktree branched from main
@@ -251,4 +254,35 @@ Feature: kevin-js mutate
     When I run kevin-js with "mutate --base main"
     Then the exit status is 2
     And the error output contains "cannot mutate src/a,b.ts: Stryker splits --mutate on commas"
+    And kevin-js did not run "stryker"
+
+  # kevin-js mutate 18
+  Scenario Outline: kevin-js mutate 18: an unlisted runner in node_modules/.bin is Stryker's runner
+    Given package.json lists the devDependencies ""
+    And node_modules/.bin has "<runner>"
+    And "src/ledger.ts" is added on the task branch
+    When I run kevin-js with "mutate --base main"
+    Then the command line that runs "stryker" contains "<argument>"
+
+    Examples:
+      | runner | argument            |
+      | vitest | --testRunner vitest |
+      | jest   | --testRunner jest   |
+
+  # kevin-js mutate 18
+  Scenario: kevin-js mutate 18: jest wins when node_modules/.bin has both unlisted runners
+    Given package.json lists the devDependencies ""
+    And node_modules/.bin has "vitest"
+    And node_modules/.bin has "jest"
+    And "src/ledger.ts" is added on the task branch
+    When I run kevin-js with "mutate --base main"
+    Then the command line that runs "stryker" contains "--testRunner jest"
+
+  # kevin-js mutate 19
+  Scenario: kevin-js mutate 19: no runner in package.json or node_modules/.bin fails
+    Given package.json lists the devDependencies ""
+    And "src/ledger.ts" is added on the task branch
+    When I run kevin-js with "mutate --base main"
+    Then the exit status is 2
+    And the error output contains "no test runner (vitest or jest) in package.json or node_modules/.bin"
     And kevin-js did not run "stryker"

@@ -2,7 +2,10 @@ Feature: kevin-js tests
 
   kevin-js test runs the unit and acceptance tests without property tests;
   kevin-js property runs only the property tests (files named *.property.test.*).
-  The runner is vitest when package.json lists it, else jest.
+  The runner is vitest when package.json lists it in dependencies or
+  devDependencies, else jest when listed. If package.json lists neither, the
+  runner is vitest when the file node_modules/.bin/vitest exists in the
+  current directory, else jest when node_modules/.bin/jest exists.
 
   Background:
     Given a task worktree branched from main
@@ -33,11 +36,13 @@ Feature: kevin-js tests
     And kevin-js did not run "jest"
 
   # kevin-js tests 3
-  Scenario Outline: kevin-js tests 3: no runner in package.json fails
+  Scenario Outline: kevin-js tests 3: no runner in package.json or node_modules/.bin fails
     Given package.json lists "mocha" in devDependencies
+    And node_modules/.bin has "mocha"
     When I run kevin-js with "<command>"
     Then the exit status is 2
-    And the error output contains "no test runner (vitest or jest) in package.json"
+    And the error output contains "no test runner (vitest or jest) in package.json or node_modules/.bin"
+    And kevin-js ran nothing
 
     Examples:
       | command  |
@@ -97,3 +102,53 @@ Feature: kevin-js tests
       | vitest | property |
       | jest   | test     |
       | jest   | property |
+
+  # kevin-js tests 8
+  Scenario Outline: kevin-js tests 8: an unlisted runner in node_modules/.bin is used
+    Given package.json lists "mocha" in devDependencies
+    And node_modules/.bin has "<runner>"
+    When I run kevin-js with "<command>"
+    Then the exit status is 0
+    And kevin-js ran "<run>"
+
+    Examples:
+      | runner | command  | run                         |
+      | vitest | test     | npx --no-install vitest run |
+      | vitest | property | npx --no-install vitest run |
+      | vitest | coverage | npx --no-install vitest run |
+      | jest   | test     | npx --no-install jest       |
+      | jest   | property | npx --no-install jest       |
+      | jest   | coverage | npx --no-install jest       |
+
+  # kevin-js tests 9
+  Scenario: kevin-js tests 9: vitest wins when node_modules/.bin has both unlisted runners
+    Given node_modules/.bin has "vitest"
+    And node_modules/.bin has "jest"
+    When I run kevin-js with "test"
+    Then the exit status is 0
+    And kevin-js ran "npx --no-install vitest run"
+    And kevin-js did not run "jest"
+
+  # kevin-js tests 10
+  Scenario Outline: kevin-js tests 10: a listed runner wins over an unlisted one in node_modules/.bin
+    Given package.json lists "<listed>" in <section>
+    And node_modules/.bin has "<unlisted>"
+    When I run kevin-js with "test"
+    Then the exit status is 0
+    And kevin-js ran "<run>"
+    And kevin-js did not run "<unlisted>"
+
+    Examples:
+      | listed | section         | unlisted | run                         |
+      | jest   | devDependencies | vitest   | npx --no-install jest       |
+      | jest   | dependencies    | vitest   | npx --no-install jest       |
+      | vitest | devDependencies | jest     | npx --no-install vitest run |
+
+  # kevin-js tests 11
+  Scenario: kevin-js tests 11: looking for an unlisted runner runs no command
+    Given node_modules/.bin has "jest"
+    When I run kevin-js with "test"
+    Then the exit status is 0
+    And kevin-js ran "npx --no-install jest"
+    And kevin-js did not run "--version"
+    And kevin-js did not run "vitest"

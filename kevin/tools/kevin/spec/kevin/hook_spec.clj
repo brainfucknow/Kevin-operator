@@ -1,7 +1,8 @@
 (ns kevin.hook-spec
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
-            [speclj.core :refer [describe it should should-not should= should-throw after]]
+            [speclj.core :refer [describe it should should-not should= should-throw after around]]
+            [kevin.config :as config]
             [kevin.hook :as hook]
             [kevin.installed :as installed]
             [kevin.shell :as shell]))
@@ -51,6 +52,7 @@
 
 (describe "commit-msg"
   (after (some-> @message-file fs/delete-if-exists))
+  (around [it] (with-redefs [config/pipeline (constantly ["coder" "qa"])] (it)))
 
   (it "adds the byline of the role"
     (should= "Fix\n\nBy qa.\n" (commit-msg "qa" "Fix\n")))
@@ -85,6 +87,20 @@
   (it "refuses a Kevin trailer at stage done and otherwise leaves the message alone there"
     (should-throw clojure.lang.ExceptionInfo (commit-msg "done" "Fix\n\nKevin-Task: x\n"))
     (should= "Fix\n\nTested: x\n" (commit-msg "done" "Fix\n\nTested: x\n")))
+
+  (it "signs for the orchestrator, which is not in roles.conf"
+    (should= "Fix\n\nBy orchestrator.\n" (commit-msg "orchestrator" "Fix\n")))
+
+  (it "refuses a role that is not a stage and leaves the file as it was"
+    (doseq [role ["codr" "operator" "falsifier" "spec-judge"]]
+      (should-throw clojure.lang.ExceptionInfo
+                    (re-pattern (str "^unknown role '" role "' \\(see kevin/roles\\.conf\\)$"))
+                    (commit-msg role "Fix\n"))
+      (should= "Fix\n" (slurp @message-file))))
+
+  (it "refuses a Kevin trailer before it checks the role"
+    (should-throw clojure.lang.ExceptionInfo #"Kevin record trailer"
+                  (commit-msg "codr" "Fix\n\nKevin-Task: x\n")))
 
   (it "needs a role and a message file"
     (should-throw clojure.lang.ExceptionInfo (hook/commit-msg ["" "msg"]))

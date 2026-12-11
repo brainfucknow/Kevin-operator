@@ -7,14 +7,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Cache Maven and git dependencies
-        uses: actions/cache@v4
+      - name: Restore Maven and git dependencies
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.m2/repository
             ~/.gitlibs
-          key: deps-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}
-          restore-keys: deps-${{ runner.os }}-
+          key: deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}
+          restore-keys: |
+            deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-
+            deps-${{ github.job }}-${{ runner.os }}-
       - name: Install the oldest Babashka kevin supports
         env:
           BB_VERSION: 1.12.216
@@ -29,16 +31,7 @@ jobs:
           rm bb.tar.gz
           "$HOME/bin/bb" --version
       - name: Download dependencies with retries
-        run: |
-          for attempt in 1 2 3 4 5; do
-            if bb --config kevin/tools/kevin/bb.edn -e nil; then
-              exit 0
-            fi
-            echo "dependency download failed on attempt $attempt (Maven Central may answer HTTP 429); retrying" >&2
-            sleep $((attempt * 15))
-          done
-          echo "dependency download kept failing" >&2
-          exit 1
+        run: bash .github/scripts/warm-deps.sh crap4clj
       - name: Test kevin
         run: bash test/kevin_test.sh
       - name: Unit specs for kevin-java
@@ -76,18 +69,28 @@ jobs:
             echo "the CRAP report shows 0.0% coverage for every function on bb $(bb --version)" >&2
             exit 1
           fi
-  kevin:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Cache Maven and git dependencies
-        uses: actions/cache@v4
+      - name: Save Maven and git dependencies
+        if: always()
+        uses: actions/cache/save@v4
         with:
           path: |
             ~/.m2/repository
             ~/.gitlibs
-          key: deps-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}
-          restore-keys: deps-${{ runner.os }}-
+          key: deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-${{ github.run_id }}-${{ github.run_attempt }}
+  kevin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore Maven and git dependencies
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+          key: deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}
+          restore-keys: |
+            deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-
+            deps-${{ github.job }}-${{ runner.os }}-
       - name: No mutation manifests in the tree
         run: bash test/no_manifests.sh
       - name: Test the manifest guard
@@ -106,16 +109,7 @@ jobs:
           rm bb.tar.gz
           "$HOME/bin/bb" --version
       - name: Download dependencies with retries
-        run: |
-          for attempt in 1 2 3 4 5; do
-            if bb --config kevin/tools/kevin/bb.edn -e nil; then
-              exit 0
-            fi
-            echo "dependency download failed on attempt $attempt (Maven Central may answer HTTP 429); retrying" >&2
-            sleep $((attempt * 15))
-          done
-          echo "dependency download kept failing" >&2
-          exit 1
+        run: bash .github/scripts/warm-deps.sh gherkin-parser
       - name: Test kevin
         run: bash test/kevin_test.sh
       - name: Test kevin tool
@@ -184,6 +178,14 @@ jobs:
           bundler: "4.0.18"
       - name: End-to-end kevin-rb with the real gems
         run: bash test/kevin_rb_e2e_test.sh
+      - name: Save Maven and git dependencies
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+          key: deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('kevin/tools.conf', 'kevin/tools/*/bb.edn', 'test/acceptance/bb.edn') }}-${{ github.run_id }}-${{ github.run_attempt }}
   workflows-python:
     runs-on: ubuntu-latest
     steps:

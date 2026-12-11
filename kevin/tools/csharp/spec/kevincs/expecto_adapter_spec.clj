@@ -94,10 +94,10 @@
          (should-contain "a/A.fsproj: net8.0 resolves YoloDev.Expecto.TestSdk 1.0.0" (:err result))
          (should-not-contain "0.16.1" (:err result)))))
 
-  (it "refuses a project whose version dotnet cannot report, together with unsupported ones"
+  (it "refuses a restored project whose version dotnet cannot report, together with unsupported ones"
     (#'support/in-tree {"a/A.fsproj" (#'support/declared "P") "b/B.fsproj" (#'support/declared "Q")}
       #(doseq [command ["test" "coverage"]]
-         (let [result (fs-run {"FAKE_RESTORE_FAILS" "a/A.fsproj" "FAKE_COVERAGE" coverage-report
+         (let [result (fs-run {"FAKE_LIST_FAILS" "a/A.fsproj" "FAKE_COVERAGE" coverage-report
                                "FAKE_PACKAGES" (str "b/B.fsproj=" (resolving "0.14.1"))} command)]
            (should= [command 2] [command (:status result)])
            (should= [] (dotnet-runs result))
@@ -112,7 +112,7 @@
          (should= [["list" "a/A.fsproj" "package" "--format" "json"]] (list-calls log))
          (should= ["$ dotnet test a/A.fsproj --filter FullyQualifiedName~Laws."
                    "$ dotnet test b/B.fsproj --filter Category=Property"]
-                  (:lines result)))))
+                  (dotnet-runs result)))))
 
   (it "checks the declarations first and looks up no version when one is missing"
     (#'support/in-tree {"a/A.fsproj" (#'support/expecto-fsproj "") "b/B.fsproj" (#'support/declared "Q")}
