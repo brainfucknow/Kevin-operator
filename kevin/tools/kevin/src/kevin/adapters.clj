@@ -55,7 +55,7 @@
         body (-> (shell/template (str templates template))
                  (str/replace "{{prompt}}" (agents/home-prompt role))
                  (str/replace "{{role}}" role))
-        description (agents/description role kind summary use)
+        description (agents/install-description role kind summary use)
         toml-escape agents/toml-escape
         gate-tools agents/gate-tools]
     {(str ".claude/agents/" role ".md")
