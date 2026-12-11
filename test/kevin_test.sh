@@ -1101,6 +1101,7 @@ for marketplace in .claude-plugin/marketplace.json .agents/plugins/marketplace.j
 done
 [ -f "$HERE/skills/swarm/SKILL.md" ] && pass "the plugin ships the swarm skill" || fail "the plugin has no skills/swarm/SKILL.md"
 [ -f "$HERE/skills/dotnet-metrics/SKILL.md" ] && pass "the plugin ships the dotnet-metrics skill" || fail "the plugin has no skills/dotnet-metrics/SKILL.md"
+[ -f "$HERE/skills/test-analysis/SKILL.md" ] && pass "the plugin ships the test-analysis skill" || fail "the plugin has no skills/test-analysis/SKILL.md"
 
 # option-like free arguments of new/ask/answer/reject (issue #122)
 opt="$(kevin new "Option probe" -m x)"
