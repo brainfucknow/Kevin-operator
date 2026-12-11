@@ -210,7 +210,7 @@ With a `spec-judge` row in `roles.conf`, the specification gate of a task with g
   - `WARNING: total growth <total> over spec revision 1 (<S1>); more than half over across operator send-backs`, when the newest spec revision's baseline is not spec revision 1, S1 is not 0 and `(size - S1) * 100 > 50 * S1`;
   - `NOTE: total growth <total> over spec revision 1 (<S1>); not a limit`, under the same condition as the WARNING. With baseline spec revision 1, `LIMIT: growth` says it.
 - The WARNING and the NOTE are not limits: `kevin spec-verdict continue` is not refused for them; only the LIMIT lines refuse it.
-- `kevin reject <id> <text>` prints the WARNING line after `REJECTED: <id> stays at stage:<stage>` when the condition holds for the newest spec revision, the one it sends back. The reject still exits 0 and writes the changes-requested record; it is never refused.
+- `kevin reject <id> <text>` at stage:specifier prints the WARNING line after `REJECTED: <id> stays at stage:specifier` when the condition holds for the newest spec revision, the one it sends back. At any other stage it prints no WARNING. The reject still exits 0 and writes the changes-requested record; it is never refused.
 - `kevin show <id>` prints the record texts with or without `--full`.
 
 ## Sharing

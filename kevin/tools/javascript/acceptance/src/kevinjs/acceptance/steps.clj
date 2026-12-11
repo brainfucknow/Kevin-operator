@@ -36,6 +36,12 @@
   (world/write-file w lockfile "")
   (write-package w))
 
+(defn- install-bin
+  "An installed package's executable, as the package manager links it."
+  [w name]
+  (world/write-file w (str "node_modules/.bin/" name) "")
+  w)
+
 (defn- tsconfig [w state]
   (if (= state "present")
     (world/write-file w "tsconfig.json" "{}\n")
@@ -327,6 +333,7 @@
    [#"package.json declares packageManager \"([^\"]+)\"" declare-manager]
    [#"the worktree has the lockfile \"([^\"]+)\"" add-lockfile]
    [#"tsconfig.json is (present|absent)" tsconfig]
+   [#"node_modules/.bin has \"([^\"]+)\"" install-bin]
    [#"\"([^\"]+)\" is added on the task branch" add-on-task-branch]
    [#"line (\d+) of \"([^\"]+)\" (?:is )?(changed on the task branch|changed but not committed|changed on main after the task began)" change-line]
    [#"lines (\d+) to (\d+) of \"([^\"]+)\" are deleted on the task branch" delete-lines]

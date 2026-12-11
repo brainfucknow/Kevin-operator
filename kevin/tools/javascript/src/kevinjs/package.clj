@@ -71,7 +71,7 @@
   (some #(when (listed? package %) %) names))
 
 (defn- required [runner]
-  (or runner (throw (outcome/usage-error "no test runner (vitest or jest) in package.json"))))
+  (or runner (throw (outcome/usage-error "no test runner (vitest or jest) in package.json or node_modules/.bin"))))
 
 (def ^:private test-runners
   "Preference for test, property and coverage: vitest, else jest."
@@ -81,17 +81,29 @@
   "Preference for mutate and tools: jest, else vitest."
   ["jest" "vitest"])
 
-(defn runner [package]
-  (first-listed package test-runners))
+(defn- first-runner
+  "The first of `names` that package.json lists; when it lists none, the
+  first that `installed?` finds in node_modules/.bin."
+  [package installed? names]
+  (or (first-listed package names)
+      (some #(when (installed? %) %) names)))
 
-(defn require-runner [package]
-  (required (runner package)))
+(defn runner
+  "The runner for test, property and coverage. `installed?` tells whether
+  node_modules/.bin has an executable of that name."
+  [package installed?]
+  (first-runner package installed? test-runners))
 
-(defn stryker-runner [package]
-  (first-listed package stryker-runners))
+(defn require-runner [package installed?]
+  (required (runner package installed?)))
 
-(defn require-stryker-runner [package]
-  (required (stryker-runner package)))
+(defn stryker-runner
+  "The runner for mutate and tools; `installed?` as for `runner`."
+  [package installed?]
+  (first-runner package installed? stryker-runners))
+
+(defn require-stryker-runner [package installed?]
+  (required (stryker-runner package installed?)))
 
 (defn complexity-linter
   "The linter kevin-js crap takes complexity from: oxlint when listed, else
@@ -104,13 +116,20 @@
 
 (defn tool-packages
   "Every package the kevin-js commands run, for the project's runner (vitest
-  when none is listed) and complexity linter."
-  [package tsconfig?]
-  (let [runner (or (stryker-runner package) "vitest")]
+  when none is listed or installed) and complexity linter."
+  [package tsconfig? installed?]
+  (let [runner (or (stryker-runner package installed?) "vitest")]
     (cond-> (into [runner "typescript" "fast-check" "@stryker-mutator/core" (str "@stryker-mutator/" runner "-runner")]
                   (linter-packages (complexity-linter package)))
       (= runner "vitest") (conj "@vitest/coverage-v8")
       tsconfig? (conj "@stryker-mutator/typescript-checker"))))
 
-(defn missing-packages [package tsconfig?]
-  (vec (sort (remove #(listed? package %) (tool-packages package tsconfig?)))))
+(defn- present?
+  "Whether tools needs not add `name`: package.json lists it, or it is a
+  runner that node_modules/.bin has."
+  [package installed? name]
+  (or (listed? package name)
+      (and (some #{name} test-runners) (installed? name))))
+
+(defn missing-packages [package tsconfig? installed?]
+  (vec (sort (remove #(present? package installed? %) (tool-packages package tsconfig? installed?)))))
