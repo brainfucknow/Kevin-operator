@@ -119,6 +119,7 @@
      (with-redefs [r/home (constantly (str root \"/kevin\"))]
        (binding [c/*root* root]
          (doseq [[role tier :as row] (c/rows \"roles.conf\")
+                 :when (#{:stage :gate :spec-judge} (g/kind row))
                  [path text] (a/agent-files role tier (g/kind row)
                                             {:templates \"legacy/\"
                                              :summary (g/summary (slurp (str root \"/kevin/roles/\" role \".md\")))})]
