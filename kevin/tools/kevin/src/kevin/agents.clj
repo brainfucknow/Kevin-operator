@@ -67,12 +67,24 @@
   [role]
   (str "<home>/roles/" role ".md"))
 
+(defn- describe
+  "Kevin, the name, the summary line of the role's prompt, and when to use it."
+  [name role summary use]
+  (str "Kevin " name ". " summary " " (str/replace use "{{role}}" role)))
+
 (defn description
-  "The description of the role's agents: Kevin, the role and its kind's noun,
-  the summary line of its prompt, and when to use it."
+  "The description of the role's agents: Kevin, the role and its kind's noun
+  unless the noun is the role, the summary line of its prompt, and when to use it."
   ([role kind summary] (description role kind summary (:use (kinds kind))))
   ([role kind summary use]
-   (str "Kevin " role " " (:noun (kinds kind)) ". " summary " " (str/replace use "{{role}}" role))))
+   (let [noun (:noun (kinds kind))]
+     (describe (if (= noun role) role (str role " " noun)) role summary use))))
+
+(defn install-description
+  "The description that the removed committed install gave the role's agents:
+  always with its kind's noun, even when the noun is the role."
+  [role kind summary use]
+  (describe (str role " " (:noun (kinds kind))) role summary use))
 
 (def ^:private model-column {"claude" 1 "codex" 2 "copilot" 3 "vibe" 5})
 

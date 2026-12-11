@@ -33,6 +33,15 @@
     (should= "Draws." (agents/summary "# designer\n\n  \nDraws.\nMore."))
     (should-be-nil (agents/summary "# designer\n"))))
 
+(describe "description"
+  (it "leaves out the kind's noun when it equals the role"
+    (should= "Kevin spec-judge. Rules. Use at a task's specification gate, after each spec revision's gates."
+             (agents/description "spec-judge" :spec-judge "Rules.")))
+
+  (it "keeps the kind's noun when it differs from the role"
+    (should= "Kevin judge spec-judge. Rules. Use at a task's specification gate, after each spec revision's gates."
+             (agents/description "judge" :spec-judge "Rules."))))
+
 (describe "fields"
   (it "takes the model of the harness's column of the role's tier"
     (should= "sonnet" (:model (fields "claude" roles tiers "cleaner")))
@@ -46,8 +55,10 @@
   (it "names the kind, and the description holds the summary and when to use the agent"
     (should= :gate (:kind (fields "claude" roles tiers "falsifier")))
     (should= :advisor (:kind (fields "claude" roles tiers "advisor")))
-    (should= "Kevin advisor advisor. Cleans up. Use when the orchestrator needs advice for an operator decision."
+    (should= "Kevin advisor. Cleans up. Use when the orchestrator needs advice for an operator decision."
              (:description (fields "claude" roles tiers "advisor")))
+    (should= "Kevin falsifier gate. Cleans up. Use at a task's specification gate, before the operator approves."
+             (:description (fields "claude" roles tiers "falsifier")))
     (should= :stage (:kind (fields "claude" roles tiers "coder")))
     (should= "Kevin cleaner role. Cleans up. Use for a task whose stage is cleaner."
              (:description (fields "claude" roles tiers "cleaner")))))

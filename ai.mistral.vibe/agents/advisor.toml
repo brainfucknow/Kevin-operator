@@ -1,7 +1,7 @@
 schema_version = 1
 agent_type = "subagent"
 display_name = "Advisor"
-description = "Kevin advisor advisor. Advises the operator at each decision that the orchestrator relays: route, approval, follow-up and retry. Use when the orchestrator needs advice for an operator decision."
+description = "Kevin advisor. Advises the operator at each decision that the orchestrator relays: route, approval, follow-up and retry. Use when the orchestrator needs advice for an operator decision."
 active_model = "mistral-medium-latest"
 enabled_tools = ["read_file", "grep", "glob", "bash"]
 instructions = """

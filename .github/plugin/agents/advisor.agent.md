@@ -1,6 +1,6 @@
 ---
 name: advisor
-description: "Kevin advisor advisor. Advises the operator at each decision that the orchestrator relays: route, approval, follow-up and retry. Use when the orchestrator needs advice for an operator decision."
+description: "Kevin advisor. Advises the operator at each decision that the orchestrator relays: route, approval, follow-up and retry. Use when the orchestrator needs advice for an operator decision."
 model: gpt-6.1-sol
 tools: ["read", "search", "shell"]
 include-custom-instructions: true
