@@ -173,11 +173,18 @@
       (binding [*out* *err*] (print (:err result)))
       (select-keys result [:exit :out]))))
 
+(def dotnet-list-defaults
+  "The fake `dotnet list package` answers: captured output for a project
+  resolving YoloDev.Expecto.TestSdk 0.15.6, and for a failed restore."
+  {"FAKE_LIST_PACKAGES" (str (fs/path fixtures "dotnet-list" "floating-0.15.json"))
+   "FAKE_LIST_FAILED" (str (fs/path fixtures "dotnet-list" "restore-failed.json"))})
+
 (defn- kevincs
   "Runs kevin-cs in-process in the scratch repository. `env` feeds the fakes;
   MISSING lists commands to report as absent from PATH."
   [env & args]
-  (let [out (java.io.StringWriter.)
+  (let [env (merge dotnet-list-defaults env)
+        out (java.io.StringWriter.)
         err (java.io.StringWriter.)
         missing (set (str/split (get env "MISSING" "") #","))
         _ (when-let [log (get env "FAKE_DOTNET_LOG")] (spit log ""))
@@ -197,7 +204,8 @@
 
 (defn- kevincs-process [env & args]
   (let [result (apply p/shell {:dir *repo* :out :string :err :string :continue true
-                               :extra-env (merge {"PATH" (str *bin* fs/path-separator (System/getenv "PATH"))} env)}
+                               :extra-env (merge {"PATH" (str *bin* fs/path-separator (System/getenv "PATH"))}
+                                                 dotnet-list-defaults env)}
                       "bash" (str (fs/path here ".." ".." "bin" (get wrappers (get env "LANGUAGE") "kevin-cs"))) args)]
     {:status (:exit result) :lines (vec (str/split-lines (str/trimr (:out result)))) :err (:err result)}))
 
@@ -213,7 +221,9 @@
   and otherwise reads FAKE_TEST_PROJECTS, FAKE_MTP_PROJECTS and FAKE_ASSEMBLY_NAMES
   (project=name; else the file name); `test <project>` exits by FAKE_PROJECT_EXITS. `dotnet-metrics` echoes
   its arguments as `report:<arg>` lines and exits FAKE_METRICS_EXIT; its `--help`
-  probe exits FAKE_METRICS_PROBE_EXIT."
+  probe exits FAKE_METRICS_PROBE_EXIT. `list <project> package` prints the file
+  FAKE_PACKAGES names for the project (project=file), else FAKE_LIST_PACKAGES;
+  for a project in FAKE_RESTORE_FAILS or FAKE_LIST_FAILS it prints FAKE_LIST_FAILED and exits 1."
   (str "#!/usr/bin/env bash\n"
        "if [ -n \"$FAKE_DOTNET_LOG\" ]; then (IFS=$'\\t'; printf '%s\\n' \"$*\") >> \"$FAKE_DOTNET_LOG\"; fi\n"
        "if [ \"$1 $2\" = \"$FAKE_FAIL_STEP\" ]; then exit 7; fi\n"
@@ -227,6 +237,12 @@
        "if [ \"$1 $2\" = 'dotnet-coverage --version' ]; then exit ${FAKE_COVERAGE_TOOL_EXIT:-0}; fi\n"
        "if [ \"$1 $2\" = 'dotnet-metrics --help' ]; then exit ${FAKE_METRICS_PROBE_EXIT:-0}; fi\n"
        "if [ \"$1\" = dotnet-metrics ]; then shift; printf 'report:%s\\n' \"$@\"; printf 'metrics stderr\\n' >&2; exit ${FAKE_METRICS_EXIT:-0}; fi\n"
+       "if [ \"$1 $3\" = 'list package' ]; then\n"
+       "  case \",$FAKE_RESTORE_FAILS,$FAKE_LIST_FAILS,\" in *\",$2,\"*) cat \"$FAKE_LIST_FAILED\"; exit 1;; esac\n"
+       "  file=$FAKE_LIST_PACKAGES\n"
+       "  for pair in ${FAKE_PACKAGES//,/ }; do if [ \"$2\" = \"${pair%%=*}\" ]; then file=${pair#*=}; fi; done\n"
+       "  cat \"$file\"; exit 0\n"
+       "fi\n"
        "if [ \"$1\" = restore ] && [ -z \"$2\" ]; then exit ${FAKE_BARE_RESTORE_EXIT:-0}; fi\n"
        "if [ \"$1\" = restore ]; then case \",$FAKE_RESTORE_FAILS,\" in *\",$2,\"*) exit 1;; esac; exit 0; fi\n"
        "if [ \"$1\" = test ]; then for pair in ${FAKE_PROJECT_EXITS//,/ }; do if [ \"$2\" = \"${pair%%=*}\" ]; then exit \"${pair#*=}\"; fi; done; fi\n"
@@ -845,7 +861,8 @@
                  calls (dotnet-calls log)]
              (is (= 0 status) err)
              (is (= evaluation-calls (take 4 calls)) command)
-             (is (= ["test" "test"] (map first (drop 4 calls))) command))))
+             (is (= ["list" "a/A.fsproj" "package" "--format" "json"] (nth calls 4)) command)
+             (is (= ["test" "test"] (map first (drop 5 calls))) command))))
        (testing "coverage evaluates once for its runs and its exclusions"
          (let [{:keys [status err]} (kevincs {"LANGUAGE" "fsharp" "FAKE_DOTNET_LOG" log
                                               "FAKE_COVERAGE" (str (fs/path fixtures "coverage" "coverage.cobertura.xml"))}

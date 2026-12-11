@@ -12,6 +12,7 @@
             [kevincore.pin :as pin]
             [kevincore.shell :as shell]
             [kevincore.stryker :as stryker]
+            [kevincs.adapter :as adapter]
             [kevincs.cobertura :as cob]
             [kevincs.coverage :as coverage]
             [kevincs.discovery :as discovery]
@@ -115,6 +116,16 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
                  ": Expecto test project without " property-list-element "; add <" property-list-element
                  ">NAME</" property-list-element "> naming the testList that holds its property tests")))))
 
+(defn- adapter-findings [{:keys [path]}]
+  (adapter/findings path (binding [shell/*echo* false]
+                           (shell/capture "dotnet" (adapter/list-args path)))))
+
+(defn- require-supported-adapters
+  "Refuses Expecto projects whose resolved adapter ignores --filter or cannot be read."
+  [projects]
+  (when-let [findings (seq (mapcat adapter-findings (filter :expecto? projects)))]
+    (throw (outcome/usage-error (str/join "\n" findings)))))
+
 (defn- filter-literal
   "`text` escaped so a vstest filter matches it literally."
   [text]
@@ -141,6 +152,7 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
   [{:keys [mtp? prefix args remaining]} tests property?]
   (if tests
     (do (require-property-lists tests)
+        (require-supported-adapters tests)
         (mapv (fn [test]
                 (into (into ["test"] (discovery/project-target mtp? (:path test)))
                       (concat ["--filter" (project-filter test property?)] remaining)))

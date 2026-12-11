@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "parameters": "",
+  "projects": [
+    {
+      "path": "/home/user/Kevin-operator/.worktrees/exclude-the-expecto-property-eab33d7/tmp/capture/Multi/Multi.fsproj",
+      "frameworks": [
+        {
+          "framework": "net10.0",
+          "topLevelPackages": [
+            {
+              "id": "Expecto",
+              "requestedVersion": "10.2.3",
+              "resolvedVersion": "10.2.3"
+            },
+            {
+              "id": "FSharp.Core",
+              "requestedVersion": "10.0.115",
+              "resolvedVersion": "10.0.115"
+            },
+            {
+              "id": "YoloDev.Expecto.TestSdk",
+              "requestedVersion": "0.16.1",
+              "resolvedVersion": "0.16.1"
+            }
+          ]
+        },
+        {
+          "framework": "net8.0",
+          "topLevelPackages": [
+            {
+              "id": "Expecto",
+              "requestedVersion": "9.0.4",
+              "resolvedVersion": "9.0.4"
+            },
+            {
+              "id": "FSharp.Core",
+              "requestedVersion": "10.0.115",
+              "resolvedVersion": "10.0.115"
+            },
+            {
+              "id": "YoloDev.Expecto.TestSdk",
+              "requestedVersion": "1.0.0",
+              "resolvedVersion": "1.0.0"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
