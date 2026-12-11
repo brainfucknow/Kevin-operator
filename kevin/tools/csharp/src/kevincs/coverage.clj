@@ -1,36 +1,7 @@
 (ns kevincs.coverage
-  "What `coverage` asks MSBuild about each project, and the dotnet-coverage
-  settings that keep the project's sources and leave its test assemblies out."
-  (:require [cheshire.core :as json]
-            [clojure.string :as str]))
-
-(def ^:private test-project-properties ["IsTestProject" "IsTestingPlatformApplication"])
-
-(defn evaluate-args
-  "The `dotnet` arguments that evaluate `project`'s test-project properties and AssemblyName."
-  [project]
-  (into ["msbuild" project] (map #(str "-getProperty:" %) (conj test-project-properties "AssemblyName"))))
-
-(defn- evaluated-properties
-  "The Properties map of a captured `dotnet msbuild -getProperty` evaluation, or nil."
-  [{:keys [exit out]}]
-  (let [parsed (when (zero? exit) (try (json/parse-string out) (catch Exception _ nil)))
-        properties (when (map? parsed) (get parsed "Properties"))]
-    (when (map? properties) properties)))
-
-(defn test-project?
-  "Whether a captured evaluation reads \"true\" for either test-project property;
-  a failed or unreadable evaluation is not one."
-  [evaluation]
-  (let [properties (evaluated-properties evaluation)]
-    (boolean (some #(= "true" (some-> (get properties %) str str/trim str/lower-case))
-                   test-project-properties))))
-
-(defn test-assembly
-  "The AssemblyName of a captured evaluation of a test project, or nil."
-  [evaluation]
-  (when (test-project? evaluation)
-    (some-> (get (evaluated-properties evaluation) "AssemblyName") str str/trim not-empty)))
+  "The dotnet-coverage settings that keep the project's sources and leave its
+  test assemblies out, and which wrapped test statuses pass."
+  (:require [clojure.string :as str]))
 
 (def ^:private separator "[\\\\/]")
 

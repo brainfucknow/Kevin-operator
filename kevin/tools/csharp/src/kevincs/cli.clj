@@ -87,12 +87,26 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
 
 (def ^:private property-list-element project/property-list-element)
 
-(defn- read-test-project
-  "The test project at `path`, or nil when it is not one."
-  [root path]
-  (let [file (.resolve root path)]
-    (when-let [project (project/test-project (slurp (str file)) (= "fsproj" (str/lower-case (fs/extension path))))]
-      (assoc project :path path))))
+(defn- evaluate
+  "Restores `project`, then evaluates it once with MSBuild: {:path :restored? :evaluation}.
+  Warns, naming the project, when either step fails."
+  [project]
+  (let [failed #(shell/warn (:name *language*) (str "dotnet " % " " project " failed; "
+                                                    "kevin cannot tell whether it is a test project"))]
+    (if-not (zero? (shell/run "dotnet" ["restore" project]))
+      (do (failed "restore") {:path project :restored? false})
+      (let [evaluation (shell/capture "dotnet" (project/evaluate-args project))]
+        (when-not (project/evaluated? evaluation) (failed "msbuild"))
+        {:path project :restored? true :evaluation evaluation}))))
+
+(defn- failed? [record]
+  (not (project/evaluated? (:evaluation record))))
+
+(defn- test-project
+  "The test project `record` evaluates as, or nil when it is not one."
+  [{:keys [path evaluation]}]
+  (some-> (project/test-project evaluation (= "fsproj" (str/lower-case (fs/extension path))))
+          (assoc :path path)))
 
 (defn- require-property-lists [projects]
   (when-let [undeclared (seq (filter #(and (:expecto? %) (nil? (:property-list %))) projects))]
@@ -114,27 +128,45 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
     (str "FullyQualifiedName" (if property? "~" "!~") (filter-literal property-list) ".")
     (category-filter property?)))
 
+(defn- per-project-tests
+  "The test projects among the evaluated `records` when each gets its own run
+  (the selection has an Expecto project), else nil for the single whole run."
+  [{:keys [whole-run-only?]} records]
+  (when (and (:expecto? *language*) (not whole-run-only?))
+    (let [tests (keep test-project records)]
+      (when (some :expecto? tests) tests))))
+
 (defn- test-runs
-  "Builds complete dotnet test argument lists from the selected projects."
-  [root {:keys [projects mtp? whole-run-only? prefix args remaining]} property?]
-  (let [tests (when (and (:expecto? *language*) (not whole-run-only?))
-                (keep (partial read-test-project root) projects))]
-    (if (some :expecto? tests)
-      (do (require-property-lists tests)
-          (mapv (fn [test]
-                  (into (into ["test"] (discovery/project-target mtp? (:path test)))
-                        (concat ["--filter" (project-filter test property?)] remaining)))
-                tests))
-      [(into (into ["test"] prefix) (concat ["--filter" (category-filter property?)] args))])))
+  "Builds complete dotnet test argument lists: one per test in `tests`, or the whole run."
+  [{:keys [mtp? prefix args remaining]} tests property?]
+  (if tests
+    (do (require-property-lists tests)
+        (mapv (fn [test]
+                (into (into ["test"] (discovery/project-target mtp? (:path test)))
+                      (concat ["--filter" (project-filter test property?)] remaining)))
+              tests))
+    [(into (into ["test"] prefix) (concat ["--filter" (category-filter property?)] args))]))
 
 (defn- invocation-root []
   (fs/real-path (shell/in-dir ".")))
 
+(defn- require-evaluated
+  "Rejects per-project runs that passed while a selected project could not be evaluated."
+  [records]
+  (when-let [failed (seq (filter failed? records))]
+    (throw (outcome/usage-error
+            (str (str/join ", " (map :path failed)) ": restore or MSBuild evaluation failed, so "
+                 (:name *language*) " ran no tests from it; fix each such project or select a solution without it")))))
+
 (defn- run-tests [args property?]
   (let [root (when (:expecto? *language*) (invocation-root))
         selection (if root (discovery/select-projects root args) {:args args})
-        statuses (mapv #(shell/run "dotnet" %) (test-runs root selection property?))]
-    (or (first (remove zero? statuses)) outcome/exit-ok)))
+        records (when (and root (not (:whole-run-only? selection))) (mapv evaluate (:projects selection)))
+        tests (per-project-tests selection records)
+        statuses (mapv #(shell/run "dotnet" %) (test-runs selection tests property?))]
+    (or (first (remove zero? statuses))
+        (when tests (require-evaluated records))
+        outcome/exit-ok)))
 
 (defn- cmd-test [{:keys [args]}]
   (run-tests args false))
@@ -154,28 +186,14 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
   (outcome/usage-error (str "no project to measure under " root ": it holds no project, or only test projects; run "
                             (:name *language*) " coverage from the repository or solution root")))
 
-(defn- restored?
-  "Restores `project` so its evaluation reads restored values; warns when that fails."
-  [project]
-  (or (zero? (shell/run "dotnet" ["restore" project]))
-      (do (shell/warn (:name *language*) (str "dotnet restore " project " failed; it is not evaluated, "
-                                              "so if it is a test project its test code is scored"))
-          false)))
-
-(defn- evaluations
-  "The MSBuild evaluation of each of `projects` whose restore passed."
-  [projects]
-  (->> projects
-       (filter restored?)
-       (mapv #(shell/capture "dotnet" (coverage/evaluate-args %)))))
-
 (defn- measured-test-assemblies
-  "Test assemblies to exclude; rejects roots with no collectible project under the selected mode."
-  [root projects include-test-assemblies?]
-  (let [evaluated (evaluations projects)]
-    (when (or (empty? projects) (and (not include-test-assemblies?) (seq evaluated) (every? coverage/test-project? evaluated)))
+  "Test assemblies to exclude among the evaluated `records`; rejects roots with no
+  collectible project under the selected mode. A failed restore counts for neither."
+  [root records include-test-assemblies?]
+  (let [evaluated (keep #(when (:restored? %) (:evaluation %)) records)]
+    (when (or (empty? records) (and (not include-test-assemblies?) (seq evaluated) (every? project/test-project? evaluated)))
       (throw (nothing-to-measure root)))
-    (when-not include-test-assemblies? (keep coverage/test-assembly evaluated))))
+    (when-not include-test-assemblies? (keep project/test-assembly evaluated))))
 
 (defn- collect-run
   "Runs one `dotnet` run under dotnet-coverage into tmp/coverage/run-<i>/; returns its status."
@@ -208,11 +226,12 @@ Every command runs from the task worktree. --base defaults to KEVIN_BASE, main, 
   (require-pinned-tool pin/dotnet-coverage)
   (let [root (invocation-root)
         selection (discovery/select-projects root (coverage-args args))
-        runs (test-runs root selection false)]
+        records (mapv evaluate (:projects selection))
+        runs (test-runs selection (per-project-tests selection records) false)]
     (remove-stale-coverage)
     (shell/write-file coverage-settings
                       (coverage/settings-xml (str root)
-                                             (measured-test-assemblies root (:projects selection) (:include-test-assemblies opts))))
+                                             (measured-test-assemblies root records (:include-test-assemblies opts))))
     (let [statuses (doall (map-indexed (fn [i run] (collect-run (inc i) run)) runs))]
       (if (every? coverage/run-passed? statuses)
         (report-coverage-files)

@@ -9,7 +9,7 @@
             [kevincore.shell :as shell]
             [kevincs.cli :as cli]
             [kevincs.cobertura :as cob]
-            [kevincs.coverage :as coverage]
+            [kevincs.project :as project]
             [kevincore.jscpd :as jscpd]
             [kevincore.stryker :as stryker]))
 
@@ -208,8 +208,10 @@
   "The fake dotnet. `dotnet-coverage collect` copies FAKE_COVERAGE to its -o file
   (into a directory kevin must have created) and exits with the wrapped command's
   status; `restore <project>` fails for the projects in FAKE_RESTORE_FAILS and a
-  bare `restore` exits FAKE_BARE_RESTORE_EXIT; `msbuild` reads FAKE_TEST_PROJECTS,
-  FAKE_MTP_PROJECTS and FAKE_ASSEMBLY_NAMES (project=name; else the file name). `dotnet-metrics` echoes
+  bare `restore` exits FAKE_BARE_RESTORE_EXIT; `msbuild <project>` fails for the
+  projects in FAKE_MSBUILD_FAILS, prints <project>.evaluation.json when it exists,
+  and otherwise reads FAKE_TEST_PROJECTS, FAKE_MTP_PROJECTS and FAKE_ASSEMBLY_NAMES
+  (project=name; else the file name); `test <project>` exits by FAKE_PROJECT_EXITS. `dotnet-metrics` echoes
   its arguments as `report:<arg>` lines and exits FAKE_METRICS_EXIT; its `--help`
   probe exits FAKE_METRICS_PROBE_EXIT."
   (str "#!/usr/bin/env bash\n"
@@ -227,8 +229,10 @@
        "if [ \"$1\" = dotnet-metrics ]; then shift; printf 'report:%s\\n' \"$@\"; printf 'metrics stderr\\n' >&2; exit ${FAKE_METRICS_EXIT:-0}; fi\n"
        "if [ \"$1\" = restore ] && [ -z \"$2\" ]; then exit ${FAKE_BARE_RESTORE_EXIT:-0}; fi\n"
        "if [ \"$1\" = restore ]; then case \",$FAKE_RESTORE_FAILS,\" in *\",$2,\"*) exit 1;; esac; exit 0; fi\n"
-       "for pair in ${FAKE_PROJECT_EXITS//,/ }; do if [ \"$2\" = \"${pair%%=*}\" ]; then exit \"${pair#*=}\"; fi; done\n"
+       "if [ \"$1\" = test ]; then for pair in ${FAKE_PROJECT_EXITS//,/ }; do if [ \"$2\" = \"${pair%%=*}\" ]; then exit \"${pair#*=}\"; fi; done; fi\n"
        "if [ \"$1\" = msbuild ]; then\n"
+       "  case \",$FAKE_MSBUILD_FAILS,\" in *\",$2,\"*) printf 'MSB4025: fake evaluation failure\\n' >&2; exit 1;; esac\n"
+       "  if [ -f \"$2.evaluation.json\" ]; then cat \"$2.evaluation.json\"; exit 0; fi\n"
        "  test=; mtp=; name=$(basename \"$2\"); name=${name%.*}\n"
        "  case \",$FAKE_TEST_PROJECTS,\" in *\",$2,\"*) test=true;; esac\n"
        "  case \",$FAKE_MTP_PROJECTS,\" in *\",$2,\"*) mtp=true;; esac\n"
@@ -316,6 +320,13 @@
   [log]
   (mapv #(str/split % #"\t") (str/split-lines (slurp log))))
 
+(defn- evaluation-query
+  "The MSBuild query kevin runs on each restored project."
+  [project]
+  ["msbuild" project "-getProperty:IsTestProject" "-getProperty:IsTestingPlatformApplication"
+   "-getProperty:AssemblyName" "-getProperty:KevinPropertyTestList" "-getProperty:SwarmForgePropertyTestList"
+   "-getItem:PackageReference"])
+
 (deftest dotnet-command-lines
   (let [log (str (fs/path *repo* "dotnet.log"))
         base-sha (str/trim (:out (git "rev-parse" "main")))
@@ -339,8 +350,7 @@
               ["dotnet-coverage" "--version"]
               ["sln" "App.sln" "list"]
               ["restore" "Bank/Bank.csproj"]
-              ["msbuild" "Bank/Bank.csproj" "-getProperty:IsTestProject" "-getProperty:IsTestingPlatformApplication"
-               "-getProperty:AssemblyName"]
+              (evaluation-query "Bank/Bank.csproj")
               ["dotnet-coverage" "collect" "-s" "tmp/dotnet-coverage.xml" "-f" "cobertura"
                "-o" "tmp/coverage/run-1/coverage.cobertura.xml"
                "--" "dotnet" "test" "--filter" "Category!=Property" "App.sln" "--no-build"]]
@@ -655,7 +665,11 @@
     (doseq [profile compiled-languages
             [command category] [["test" "Category!=Property"] ["property" "Category=Property"]]]
       (is (= 7 (:status (in-language profile {"FAKE_DOTNET_LOG" log "FAKE_EXIT" "7"} command "--no-build"))))
-      (is (= [["test" "--filter" category "--no-build"]] (dotnet-calls log))))))
+      (is (= (cond->> [["test" "--filter" category "--no-build"]]
+               (= "fsharp" (:language profile))
+               (into [["restore" "Bank/Bank.csproj"] (evaluation-query "Bank/Bank.csproj")]))
+             (dotnet-calls log))
+          (:language profile)))))
 
 (deftest compiled-methods-use-report-spans
   (doseq [{:keys [language source] :as profile} compiled-languages]
@@ -735,32 +749,51 @@
       (is (str/starts-with? (first lines) (str "usage: " (wrappers language)))))
     (is (= 2 (:status (kevincs-process {"LANGUAGE" language} "nope"))))))
 
-;; Expecto test projects: kevin-fs selects properties by each project's declared list.
+;; Expecto test projects: kevin-fs restores and evaluates each selected project with
+;; MSBuild, then selects properties by each Expecto project's declared list.
 
-(def xunit-fsproj
-  "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup>
-    <PackageReference Include=\"Microsoft.NET.Test.Sdk\" Version=\"17.12.0\" />
-    <PackageReference Include=\"xunit\" Version=\"2.9.2\" />
-  </ItemGroup></Project>")
+(def expecto-sdk "YoloDev.Expecto.TestSdk")
 
-(defn- expecto-fsproj [declaration]
-  (str "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup>" declaration "</PropertyGroup><ItemGroup>
-    <PackageReference Include=\"Expecto\" Version=\"10.2.1\" />
-    <PackageReference Include=\"YoloDev.Expecto.TestSdk\" Version=\"0.15.3\" />
-  </ItemGroup></Project>"))
+(defn- evaluated
+  "A project the fake msbuild evaluates with `packages` and `properties`;
+  in-tree writes the evaluation next to a bare project file."
+  [packages properties]
+  {:packages packages :properties properties})
+
+(def xunit-fsproj (evaluated ["Microsoft.NET.Test.Sdk" "xunit"] {"IsTestProject" "true"}))
+
+(defn- expecto-fsproj [properties]
+  (evaluated ["Expecto" expecto-sdk] (merge {"IsTestProject" "true"} properties)))
 
 (defn- declared [list-name]
-  (expecto-fsproj (str "<KevinPropertyTestList>" list-name "</KevinPropertyTestList>")))
+  (expecto-fsproj {"KevinPropertyTestList" list-name}))
+
+(defn- evaluation-json [path {:keys [packages properties]}]
+  (json/generate-string
+   {"Properties" (merge {"IsTestProject" "" "IsTestingPlatformApplication" ""
+                         "AssemblyName" (str (fs/strip-ext (fs/file-name path)))
+                         "KevinPropertyTestList" "" "SwarmForgePropertyTestList" ""}
+                        properties)
+    "Items" {"PackageReference" (mapv #(hash-map "Identity" %) packages)}}))
+
+(defn- tree-files
+  "`files` with each evaluated project written as a bare project file and the fake's evaluation."
+  [files]
+  (reduce-kv (fn [written path text]
+               (if (map? text)
+                 (assoc written path "<Project/>" (str path ".evaluation.json") (evaluation-json path text))
+                 (assoc written path text)))
+             {} files))
 
 (defn- in-tree
-  "Calls `f` with *repo* bound to a fresh git repository holding `files` (path -> text)
-  and a committed root tool manifest."
+  "Calls `f` with *repo* bound to a fresh git repository holding `files` (path -> text
+  or evaluated project) and a committed root tool manifest."
   [files f]
   (let [workspace (fs/real-path (fs/create-temp-dir {:prefix "kevinfs-tree"}))
         dir (str (fs/path workspace "repo"))]
     (fs/create-dirs dir)
     (try
-      (doseq [[path text] (assoc files "dotnet-tools.json" stryker-manifest)]
+      (doseq [[path text] (tree-files (assoc files "dotnet-tools.json" stryker-manifest))]
         (fs/create-dirs (fs/parent (fs/path dir path)))
         (spit (str (fs/path dir path)) text))
       (binding [*repo* dir]
@@ -775,11 +808,14 @@
 (defn- dotnet-lines [lines]
   (filterv #(str/starts-with? % "$ dotnet") lines))
 
+(defn- test-lines [lines]
+  (filterv #(str/starts-with? % "$ dotnet test") lines))
+
 (def mixed-tree
-  {"src/Domain/Domain.fsproj" "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>"
+  {"src/Domain/Domain.fsproj" (evaluated [] {})
    "tests/Unit/Unit.fsproj" xunit-fsproj
    "tests/Laws/Laws.fsproj" (declared "  Laws  ")
-   "tests/Csharp/Csharp.csproj" "<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>"
+   "tests/Csharp/Csharp.csproj" (evaluated [] {"IsTestProject" "true"})
    "bin/Old/Old.fsproj" (declared "Old")
    "obj/Gen/Gen.fsproj" (declared "Gen")
    "tmp/Copy/Copy.fsproj" (declared "Copy")
@@ -795,83 +831,60 @@
          (is (= (mapv (fn [project f] (str "$ dotnet test " project " --filter " f " --no-build"))
                       ["tests/Csharp/Csharp.csproj" "tests/Laws/Laws.fsproj" "tests/Unit/Unit.fsproj"]
                       [(nth filters 1) (nth filters 0) (nth filters 2)])
-                lines))))))
+                (test-lines lines)))))))
 
-(deftest the-legacy-property-list-element-is-read-when-the-new-one-is-absent
-  (in-tree {"T/T.fsproj" (expecto-fsproj "<SwarmForgePropertyTestList>Old</SwarmForgePropertyTestList>")}
-    #(is (= ["$ dotnet test T/T.fsproj --filter FullyQualifiedName~Old."]
-            (:lines (kevincs {"LANGUAGE" "fsharp"} "property")))))
-  (in-tree {"T/T.fsproj" (expecto-fsproj (str "<SwarmForgePropertyTestList>Old</SwarmForgePropertyTestList>"
-                                              "<KevinPropertyTestList>New</KevinPropertyTestList>"))}
-    #(is (= ["$ dotnet test T/T.fsproj --filter FullyQualifiedName~New."]
-            (:lines (kevincs {"LANGUAGE" "fsharp"} "property")))))
-  (in-tree {"T/T.fsproj" (expecto-fsproj "<!-- <SwarmForgePropertyTestList>Old</SwarmForgePropertyTestList> -->")}
-    #(is (= 2 (:status (kevincs {"LANGUAGE" "fsharp"} "property")))))
-  (in-tree {"T/T.fsproj" (expecto-fsproj "<SwarmForgePropertyTestList> </SwarmForgePropertyTestList>")}
-    #(is (= 2 (:status (kevincs {"LANGUAGE" "fsharp"} "property"))))))
+(deftest kevin-fs-restores-and-evaluates-each-selected-project-once
+  (in-tree {"a/A.fsproj" (declared "P") "b/B.fsproj" xunit-fsproj}
+    #(let [log (str (fs/path *repo* "dotnet.log"))
+           evaluation-calls [["restore" "a/A.fsproj"] (evaluation-query "a/A.fsproj")
+                             ["restore" "b/B.fsproj"] (evaluation-query "b/B.fsproj")]]
+       (doseq [command ["test" "property"]]
+         (testing "the caller's arguments reach only dotnet test"
+           (let [{:keys [status err]} (kevincs {"LANGUAGE" "fsharp" "FAKE_DOTNET_LOG" log}
+                                               command "--no-restore" "--no-build" "-c" "Release")
+                 calls (dotnet-calls log)]
+             (is (= 0 status) err)
+             (is (= evaluation-calls (take 4 calls)) command)
+             (is (= ["test" "test"] (map first (drop 4 calls))) command))))
+       (testing "coverage evaluates once for its runs and its exclusions"
+         (let [{:keys [status err]} (kevincs {"LANGUAGE" "fsharp" "FAKE_DOTNET_LOG" log
+                                              "FAKE_COVERAGE" (str (fs/path fixtures "coverage" "coverage.cobertura.xml"))}
+                                             "coverage" "--include-test-assemblies")
+               calls (dotnet-calls log)]
+           (is (= 0 status) err)
+           (is (= evaluation-calls (filterv (comp #{"restore" "msbuild"} first) calls))))))))
 
-(deftest expecto-list-names-match-literally
-  (in-tree {"T/T.fsproj" (declared "a\\b(c)&amp;d|e=f!g~h")}
-    #(is (= ["$ dotnet test T/T.fsproj --filter FullyQualifiedName~a\\\\b\\(c\\)\\&d\\|e\\=f\\!g\\~h."]
-            (:lines (kevincs {"LANGUAGE" "fsharp"} "property"))))))
-
-(deftest expecto-detection-reads-the-package-reference
-  (doseq [reference ["<PackageReference Include=\"YoloDev.Expecto.TestSdk\"/>"
-                     "<PackageReference Include=\"yolodev.expecto.testsdk\"><Version>0.15.3</Version></PackageReference>"
-                     "<PackageReference\n  Version=\"0.15.3\"\n  Include=\"YoloDev.Expecto.TestSdk\" />"]]
-    (in-tree {"T/T.fsproj" (str "<Project><PropertyGroup><KevinPropertyTestList>P</KevinPropertyTestList>"
-                                "</PropertyGroup><ItemGroup>" reference "</ItemGroup></Project>")}
-      #(is (= ["$ dotnet test T/T.fsproj --filter FullyQualifiedName~P."]
-              (:lines (kevincs {"LANGUAGE" "fsharp"} "property")))
-           reference)))
-  (testing "only an F# project is an Expecto test project"
+(deftest the-evaluation-decides-test-and-expecto-projects
+  (in-tree {"a/A.fsproj" (evaluated ["yolodev.expecto.testsdk"] {"KevinPropertyTestList" "P"})
+            "b/B.fsproj" (evaluated [] {"IsTestProject" " TRUE "})
+            "c/C.csproj" (evaluated [] {"IsTestingPlatformApplication" "True"})
+            "d/D.csproj" (evaluated [expecto-sdk] {"KevinPropertyTestList" "P"})
+            "e/E.vbproj" (evaluated [expecto-sdk] {"IsTestProject" "true"})
+            "l/L.fsproj" (evaluated [] {"IsTestProject" "false"})
+            "m/M.fsproj" (evaluated ["Microsoft.NET.Test.Sdk"] {"IsTestProject" "yes"})}
+    #(let [{:keys [status lines err]} (kevincs {"LANGUAGE" "fsharp"} "property")]
+       (is (= 0 status) err)
+       (is (= ["$ dotnet test a/A.fsproj --filter FullyQualifiedName~P."
+               "$ dotnet test b/B.fsproj --filter Category=Property"
+               "$ dotnet test c/C.csproj --filter Category=Property"
+               "$ dotnet test e/E.vbproj --filter Category=Property"]
+              (test-lines lines)))))
+  (testing "an Expecto reference outside an F# project makes no per-project runs"
     (in-tree {"T/T.csproj" (declared "P") "U/U.vbproj" (declared "P")}
       #(is (= ["$ dotnet test --filter Category=Property"]
-              (:lines (kevincs {"LANGUAGE" "fsharp"} "property")))))))
+              (test-lines (:lines (kevincs {"LANGUAGE" "fsharp"} "property"))))))))
 
-(deftest expecto-list-names-are-xml-values
-  (doseq [[declaration filter] [["Laws&amp;Properties" "Laws\\&Properties."]
-                                ["<![CDATA[A&B]]>" "A\\&B."]
-                                ["&#76;aws<!-- note -->" "Laws."]]]
-    (in-tree {"T/T.fsproj" (declared declaration)}
-      #(is (= [(str "$ dotnet test T/T.fsproj --filter FullyQualifiedName~" filter)]
-              (:lines (kevincs {"LANGUAGE" "fsharp"} "property")))
-           declaration)))
-  (testing "a commented-out declaration is no declaration"
-    (in-tree {"T/T.fsproj" (expecto-fsproj "<!-- <KevinPropertyTestList>Old</KevinPropertyTestList> -->")}
-      #(is (= 2 (:status (kevincs {"LANGUAGE" "fsharp"} "property")))))
-    (in-tree {"T/T.fsproj" (expecto-fsproj (str "<!-- <KevinPropertyTestList>Old</KevinPropertyTestList> -->"
-                                                "<KevinPropertyTestList>New</KevinPropertyTestList>"))}
-      #(is (= ["$ dotnet test T/T.fsproj --filter FullyQualifiedName~New."]
-              (:lines (kevincs {"LANGUAGE" "fsharp"} "property")))))))
-
-(def commented-expecto-reference
-  "<!-- <PackageReference Include=\"YoloDev.Expecto.TestSdk\" Version=\"0.15.3\" /> -->")
-
-(deftest commented-out-elements-do-not-make-a-test-project
-  (testing "an xUnit project with a commented-out Expecto reference keeps the trait run"
-    (in-tree {"T/T.fsproj" (str/replace xunit-fsproj "<ItemGroup>" (str "<ItemGroup>" commented-expecto-reference))}
-      #(is (= ["$ dotnet test --filter Category=Property"]
-              (:lines (kevincs {"LANGUAGE" "fsharp"} "property"))))))
-  (testing "commented-out test markers leave a project out of the per-project runs"
-    (in-tree {"a/A.fsproj" (declared "P")
-              "b/B.fsproj" (str "<Project><ItemGroup>" commented-expecto-reference
-                                "<!-- <PackageReference Include=\"Microsoft.NET.Test.Sdk\" /> --></ItemGroup></Project>")
-              "c/C.csproj" "<Project><PropertyGroup><!-- <IsTestProject>true</IsTestProject> --></PropertyGroup></Project>"}
-      #(is (= ["$ dotnet test a/A.fsproj --filter FullyQualifiedName~P."]
-              (:lines (kevincs {"LANGUAGE" "fsharp"} "property")))))))
-
-(deftest project-files-are-read-as-msbuild-xml
-  (in-tree {"a/A.fsproj" (str "﻿<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
-                              "<Project ToolsVersion=\"15.0\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">"
-                              "<PropertyGroup><KevinPropertyTestList>Laws</KevinPropertyTestList></PropertyGroup>"
-                              "<ItemGroup><PackageReference Include=\" YoloDev.Expecto.TestSdk \" /></ItemGroup></Project>")
-            "b/B.csproj" (str "<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">"
-                              "<PropertyGroup><IsTestProject> True </IsTestProject></PropertyGroup></Project>")
-            "c/C.fsproj" "<Project><ItemGroup><PackageReference Include=\"YoloDev.Expecto.TestSdk\"></ItemGroup>"}
-    #(is (= ["$ dotnet test a/A.fsproj --filter FullyQualifiedName~Laws."
-             "$ dotnet test b/B.csproj --filter Category=Property"]
-            (:lines (kevincs {"LANGUAGE" "fsharp"} "property"))))))
+(deftest the-evaluated-property-list-names-the-expecto-run
+  (doseq [[properties filter] [[{"KevinPropertyTestList" "  Laws  "} "Laws."]
+                               [{"SwarmForgePropertyTestList" " Old "} "Old."]
+                               [{"KevinPropertyTestList" " " "SwarmForgePropertyTestList" "Old"} "Old."]
+                               [{"KevinPropertyTestList" "New" "SwarmForgePropertyTestList" "Old"} "New."]
+                               [{"KevinPropertyTestList" "a\\b(c)&d|e=f!g~h"} "a\\\\b\\(c\\)\\&d\\|e\\=f\\!g\\~h."]]]
+    (in-tree {"T/T.fsproj" (expecto-fsproj properties)}
+      #(let [{:keys [status lines err]} (kevincs {"LANGUAGE" "fsharp"} "property")]
+         (is (= 0 status) err)
+         (is (= [(str "$ dotnet test T/T.fsproj --filter FullyQualifiedName~" filter)] (test-lines lines))
+             (pr-str properties))))))
 
 (deftest trees-without-expecto-keep-the-single-trait-run
   (in-tree {"tests/Unit/Unit.fsproj" xunit-fsproj
@@ -879,13 +892,15 @@
             ".hidden/Other.fsproj" (declared "Other")}
     #(doseq [[command filter] [["test" "Category!=Property"] ["property" "Category=Property"]]]
        (is (= [(str "$ dotnet test --filter " filter " --no-build")]
-              (:lines (kevincs {"LANGUAGE" "fsharp"} command "--no-build")))))))
+              (test-lines (:lines (kevincs {"LANGUAGE" "fsharp"} command "--no-build"))))))))
 
 (deftest symlinked-directories-are-not-walked-for-projects
   (in-tree {"tests/Laws/Laws.fsproj" (declared "Laws")}
     #(do (fs/create-sym-link (fs/path *repo* "linked") (fs/path *repo* "tests"))
-         (is (= ["$ dotnet test tests/Laws/Laws.fsproj --filter FullyQualifiedName~Laws."]
-                (:lines (kevincs {"LANGUAGE" "fsharp"} "property")))))))
+         (let [{:keys [lines]} (kevincs {"LANGUAGE" "fsharp"} "property")]
+           (is (= ["$ dotnet test tests/Laws/Laws.fsproj --filter FullyQualifiedName~Laws."] (test-lines lines)))
+           (is (= ["$ dotnet restore tests/Laws/Laws.fsproj"]
+                  (filterv (fn [line] (str/starts-with? line "$ dotnet restore")) lines)))))))
 
 (deftest only-kevin-fs-looks-for-expecto
   (in-tree mixed-tree
@@ -895,16 +910,14 @@
               (:lines (kevincs (if language {"LANGUAGE" language} {}) command)))
            (str language " " command)))))
 
-(deftest undeclared-expecto-projects-stop-before-dotnet
-  (doseq [declaration ["" "<KevinPropertyTestList>  </KevinPropertyTestList>" "<KevinPropertyTestList/>"]]
-    (in-tree {"tests/A/A.fsproj" (expecto-fsproj declaration) "tests/B/B.fsproj" (declared "Laws")}
+(deftest undeclared-expecto-projects-stop-before-dotnet-test
+  (doseq [properties [{} {"KevinPropertyTestList" "  "} {"KevinPropertyTestList" " " "SwarmForgePropertyTestList" " "}]]
+    (in-tree {"tests/A/A.fsproj" (expecto-fsproj properties) "tests/B/B.fsproj" (declared "Laws")}
       #(doseq [command ["test" "property" "coverage"]]
          (let [{:keys [status lines err]} (kevincs-process {"LANGUAGE" "fsharp"} command)]
-           (is (= 2 status) (str declaration " " command))
-           (is (= (if (= "coverage" command)
-                    ["$ dotnet tool list --local dotnet-coverage --format json" "$ dotnet dotnet-coverage --version"]
-                    [])
-                  (dotnet-lines lines)))
+           (is (= 2 status) (str properties " " command))
+           (is (not-any? (fn [line] (or (str/starts-with? line "$ dotnet test") (str/includes? line "collect")))
+                         (dotnet-lines lines)))
            (is (not (fs/exists? (fs/path *repo* "tmp" "coverage"))))
            (is (str/starts-with? err "kevin-fs: "))
            (is (str/includes? err "tests/A/A.fsproj"))
@@ -916,7 +929,69 @@
     #(doseq [[exits status] [["b/B.fsproj=5,c/C.fsproj=3" 5] ["c/C.fsproj=3" 3] ["" 0]]]
        (let [result (kevincs {"LANGUAGE" "fsharp" "FAKE_PROJECT_EXITS" exits} "test")]
          (is (= status (:status result)) exits)
-         (is (= 3 (count (dotnet-lines (:lines result)))) exits)))))
+         (is (= 3 (count (test-lines (:lines result)))) exits)))))
+
+;; A project whose restore or evaluation fails.
+
+(def failed-project-cases
+  "Ways b/B.fsproj fails: [name, tree entries, fake environment]."
+  [["restore" {"b/B.fsproj" (evaluated [] {})} {"FAKE_RESTORE_FAILS" "b/B.fsproj"}]
+   ["evaluation exit" {"b/B.fsproj" (evaluated [] {})} {"FAKE_MSBUILD_FAILS" "b/B.fsproj"}]
+   ["unreadable evaluation" {"b/B.fsproj" "<Project/>" "b/B.fsproj.evaluation.json" "MSBUILD : error MSB4025"} {}]])
+
+(defn- warnings-about [project err]
+  (count (filter #(and (str/includes? % "warning:") (str/includes? % project)) (str/split-lines err))))
+
+(deftest a-failed-project-on-the-per-project-path-exits-2-when-every-run-passed
+  (doseq [[case-name files env] failed-project-cases]
+    (in-tree (merge {"a/A.fsproj" (declared "Laws") "c/C.fsproj" xunit-fsproj} files)
+      #(doseq [command ["test" "property"]]
+         (let [{:keys [status lines err]} (kevincs (merge {"LANGUAGE" "fsharp"} env) command)]
+           (is (= 2 status) (str case-name " " command))
+           (is (= ["a/A.fsproj" "c/C.fsproj"] (mapv (fn [line] (nth (str/split line #" ") 3)) (test-lines lines)))
+               case-name)
+           (is (= 1 (warnings-about "b/B.fsproj" err)) err)
+           (is (str/includes? err "b/B.fsproj: restore or MSBuild evaluation failed") err))
+         (testing "the first failing run's status still wins"
+           (let [{:keys [status]} (kevincs (merge {"LANGUAGE" "fsharp" "FAKE_PROJECT_EXITS" "a/A.fsproj=1"} env) command)]
+             (is (= 1 status) (str case-name " " command))))))))
+
+(deftest a-failed-project-outside-per-project-runs-only-warns
+  (doseq [[case-name files env] failed-project-cases]
+    (in-tree (merge {"u/U.fsproj" xunit-fsproj} files)
+      #(doseq [command ["test" "property"]
+               [exit status] [["0" 0] ["3" 3]]]
+         (let [result (kevincs (merge {"LANGUAGE" "fsharp" "FAKE_EXIT" exit} env) command)]
+           (is (= status (:status result)) (str case-name " " command " " exit))
+           (is (= 1 (count (test-lines (:lines result)))) case-name)
+           (is (= 1 (warnings-about "b/B.fsproj" (:err result))) (:err result)))))))
+
+(deftest kevin-fs-coverage-only-warns-about-a-failed-project
+  (let [report (str (fs/path fixtures "coverage" "coverage.cobertura.xml"))]
+    (doseq [[case-name files env] failed-project-cases]
+      (in-tree (merge {"a/A.fsproj" (declared "Laws") "lib/Lib.fsproj" (evaluated [] {})} files)
+        #(doseq [[exit status] [["0" 0] ["8" 0] ["1" 1]]]
+           (let [{:keys [lines err] :as result}
+                 (kevincs (merge {"LANGUAGE" "fsharp" "FAKE_COVERAGE" report "FAKE_PROJECT_EXITS" (str "a/A.fsproj=" exit)} env)
+                          "coverage")]
+             (is (= status (:status result)) (str case-name " " exit " " err))
+             (is (= 1 (warnings-about "b/B.fsproj" err)) err)
+             (is (= 1 (count (filter (fn [line] (str/includes? line "collect -s")) lines))) case-name)))))))
+
+(deftest whole-run-only-selections-are-evaluated-by-coverage-alone
+  (in-tree {"App.slnf" "{}" "a/A.fsproj" (declared "Laws") "lib/Lib.fsproj" (evaluated [] {})
+            "b/B.fsproj" (evaluated [] {})}
+    #(let [env {"LANGUAGE" "fsharp" "FAKE_RESTORE_FAILS" "b/B.fsproj"
+                "FAKE_COVERAGE" (str (fs/path fixtures "coverage" "coverage.cobertura.xml"))}]
+       (doseq [command ["test" "property"]]
+         (let [{:keys [status lines err]} (kevincs env command "App.slnf")]
+           (is (= 0 status) err)
+           (is (= "" err))
+           (is (= 1 (count (dotnet-lines lines))) command)
+           (is (str/includes? (first lines) "App.slnf"))))
+       (let [{:keys [status err]} (kevincs env "coverage" "App.slnf")]
+         (is (= 0 status) err)
+         (is (= 1 (warnings-about "b/B.fsproj" err)) err)))))
 
 (deftest expecto-coverage-collects-per-project
   (let [report (str (fs/path fixtures "coverage" "coverage.cobertura.xml"))
@@ -926,9 +1001,9 @@
                  (fs/create-dirs (fs/parent path))
                  (spit (str path) "x")
                  path)]
-    (in-tree {"a/A.fsproj" (declared "P") "b/B.fsproj" xunit-fsproj}
+    (in-tree {"a/A.fsproj" (declared "P") "b/B.fsproj" xunit-fsproj "src/Lib.fsproj" (evaluated [] {})}
       #(do
-         (testing "one collector run per project, a fresh report required"
+         (testing "one collector run per test project, a fresh report required"
            (let [old (stale)
                  {:keys [status lines err]} (kevincs {"LANGUAGE" "fsharp" "FAKE_COVERAGE" report} "coverage" "--no-build")]
              (is (= 0 status) err)
@@ -1032,9 +1107,6 @@
        (re-seq #"<ModulePath>(.*?)</ModulePath>")
        (mapv #(str/replace (second %) "&amp;" "&"))))
 
-(defn- evaluation [project]
-  ["msbuild" project "-getProperty:IsTestProject" "-getProperty:IsTestingPlatformApplication" "-getProperty:AssemblyName"])
-
 (deftest coverage-settings-leave-out-test-assemblies
   (in-tree settings-tree
     #(let [log (str (fs/path *repo* "tmp-dotnet.log"))
@@ -1045,7 +1117,7 @@
                 "FAKE_MTP_PROJECTS" "tests/Mtp/Mtp.fsproj"
                 "FAKE_ASSEMBLY_NAMES" "Mixed/Mixed.Tests.csproj=Mixed.Specs,tests/Mtp/Mtp.fsproj=My.Mtp+Tests"
                 "FAKE_RESTORE_FAILS" "Bad/Bad.csproj"
-                "FAKE_PROJECT_EXITS" "tests/Broken/Broken.csproj=1"}
+                "FAKE_MSBUILD_FAILS" "tests/Broken/Broken.csproj"}
            {:keys [status err]} (kevincs env "coverage")
            root *repo*
            rx (str "^" (str/replace root "/" "[\\\\/]") "[\\\\/]")
@@ -1053,12 +1125,13 @@
        (is (= 0 status) err)
        (is (re-matches #"[A-Za-z0-9/_-]+" root) "the root needs no escaping")
        (testing "each walked project is restored, then evaluated when its restore passed; no bare restore"
-         (is (= (mapcat (fn [p] (if (= p "Bad/Bad.csproj") [["restore" p]] [["restore" p] (evaluation p)]))
+         (is (= (mapcat (fn [p] (if (= p "Bad/Bad.csproj") [["restore" p]] [["restore" p] (evaluation-query p)]))
                         settings-projects)
                 (->> (dotnet-calls log) (drop 2) butlast vec))))
-       (testing "a failed restore is a warning naming the project, whose test code is then scored"
-         (is (= 1 (count (re-seq #"warning" err))) err)
-         (is (str/includes? err "warning: dotnet restore Bad/Bad.csproj failed")))
+       (testing "a failed restore or evaluation is a warning naming the project, whose test code is then scored"
+         (is (= 2 (count (re-seq #"warning" err))) err)
+         (is (str/includes? err "warning: dotnet restore Bad/Bad.csproj failed"))
+         (is (str/includes? err "warning: dotnet msbuild tests/Broken/Broken.csproj failed")))
        (testing "sources: everything under the root but obj/; no directory is excluded"
          (is (= [(str rx ".*")] (sources xml "Include")))
          (is (= [".*[\\\\/]obj[\\\\/].*"] (sources xml "Exclude"))))
@@ -1114,7 +1187,7 @@
          (is (not (fs/exists? (fs/path *repo* "tmp" "dotnet-coverage.xml"))) case-name)))))
 
 (deftest coverage-creates-each-run-directory-and-replaces-stale-runs
-  (in-tree {"a/A.fsproj" (declared "P") "b/B.fsproj" xunit-fsproj}
+  (in-tree {"a/A.fsproj" (declared "P") "b/B.fsproj" xunit-fsproj "src/Lib.fsproj" (evaluated [] {})}
     #(let [report (str (fs/path fixtures "coverage" "coverage.cobertura.xml"))
            stale (fs/path *repo* "tmp" "coverage" "run-3" "coverage.cobertura.xml")]
        (fs/create-dirs (fs/parent stale))
@@ -1133,4 +1206,4 @@
            [{:exit 1 :out "{\"Properties\":{\"IsTestProject\":\"true\"}}"} false]
            [{:exit 0 :out "MSBUILD : error MSB1009: Project file does not exist."} false]
            [{:exit 0 :out "[]"} false]]]
-    (is (= expected (coverage/test-project? evaluation)) (pr-str evaluation))))
+    (is (= expected (project/test-project? evaluation)) (pr-str evaluation))))
