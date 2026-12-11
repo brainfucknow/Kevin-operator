@@ -56,7 +56,7 @@
     kevin.gherkin-cache #{kevin.feature-block kevin.shell}
     kevin.coverage-args #{}
     kevin.coverage-rewrite #{kevin.coverage-args kevin.shell kevin.wrapper}
-    kevin.hook #{kevin.installed kevin.lore kevin.record kevin.shell kevin.wrapper}
+    kevin.hook #{kevin.config kevin.installed kevin.lore kevin.record kevin.shell kevin.wrapper}
     kevin.options #{kevin.record kevin.shell}
     kevin.history #{kevin.flow kevin.lore kevin.record kevin.spec-revisions kevin.shell kevin.store}
     kevin.dispatch #{kevin.config kevin.flow kevin.installed kevin.record kevin.shell kevin.store kevin.task}

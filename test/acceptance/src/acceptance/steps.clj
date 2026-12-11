@@ -224,7 +224,7 @@
 
 (defn- commit-all [dir message]
   (require-ok (run dir ["git" "add" "-A"]) "git add")
-  (require-ok (run dir ["git" "commit" "-q" "-m" message] {"KEVIN_ROLE" "tester"}) "git commit"))
+  (require-ok (run dir ["git" "commit" "-q" "-m" message] {"KEVIN_ROLE" "coder"}) "git commit"))
 
 (def ^:private stale-wrapper "echo stale")
 
