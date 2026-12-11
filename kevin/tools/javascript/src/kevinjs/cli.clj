@@ -57,7 +57,8 @@ manager comes from packageManager in package.json, else from the lockfile.
   (let [package (read-package)]
     {:package package
      :manager (pkg/detect-manager package (filter shell/exists? pkg/lockfiles))
-     :tsconfig? (shell/exists? "tsconfig.json")}))
+     :tsconfig? (shell/exists? "tsconfig.json")
+     :installed? #(shell/exists? (str "node_modules/.bin/" %))}))
 
 (defn- run-tool [{:keys [manager]} tool-args]
   (let [[command & args] (pkg/exec-command manager tool-args)]
@@ -71,11 +72,11 @@ manager comes from packageManager in package.json, else from the lockfile.
   (if (zero? status) outcome/exit-ok outcome/exit-findings))
 
 (defn- cmd-tools [_]
-  (let [{:keys [package manager tsconfig?]} (project)
+  (let [{:keys [package manager tsconfig? installed?]} (project)
         missing (remove shell/available? (pkg/required-commands manager))]
     (when (seq missing)
       (throw (outcome/usage-error (str "missing on PATH: " (str/join ", " missing)))))
-    (if-let [packages (seq (pkg/missing-packages package tsconfig?))]
+    (if-let [packages (seq (pkg/missing-packages package tsconfig? installed?))]
       (let [[command & args :as add] (pkg/add-command manager packages)]
         (when-not (zero? (shell/run command args))
           (throw (outcome/usage-error (str (str/join " " (take 3 add)) " failed")))))
@@ -86,20 +87,20 @@ manager comes from packageManager in package.json, else from the lockfile.
     outcome/exit-ok))
 
 (defn- cmd-test [{:keys [args]}]
-  (let [{:keys [package tsconfig?] :as proj} (project)
-        runner (pkg/require-runner package)
+  (let [{:keys [package tsconfig? installed?] :as proj} (project)
+        runner (pkg/require-runner package installed?)
         typecheck (if tsconfig? (run-tool proj commands/typecheck-args) 0)]
     (if (zero? typecheck)
       (verdict (run-tool proj (commands/test-args runner args)))
       outcome/exit-findings)))
 
 (defn- cmd-property [{:keys [args]}]
-  (let [{:keys [package] :as proj} (project)]
-    (verdict (run-tool proj (commands/property-args (pkg/require-runner package) args)))))
+  (let [{:keys [package installed?] :as proj} (project)]
+    (verdict (run-tool proj (commands/property-args (pkg/require-runner package installed?) args)))))
 
 (defn- cmd-coverage [{:keys [args]}]
-  (let [{:keys [package] :as proj} (project)
-        runner (pkg/require-runner package)]
+  (let [{:keys [package installed?] :as proj} (project)
+        runner (pkg/require-runner package installed?)]
     (delete-file commands/coverage-report)
     (let [status (run-tool proj (commands/coverage-args runner args))]
       (cond
@@ -204,8 +205,8 @@ manager comes from packageManager in package.json, else from the lockfile.
 (defn- run-stryker
   "Runs Stryker on `files`; false when there was nothing to mutate."
   [files extra]
-  (let [{:keys [package tsconfig?] :as proj} (project)
-        runner (pkg/require-stryker-runner package)]
+  (let [{:keys [package tsconfig? installed?] :as proj} (project)
+        runner (pkg/require-stryker-runner package installed?)]
     (when-let [errors (seq (mutate/comma-errors files))]
       (throw (outcome/usage-error (str/join "\n" errors))))
     (if (and files (empty? files))

@@ -117,3 +117,19 @@ Feature: kevin-js package manager
       | declared   | message                             |
       | deno@2.0.0 | unknown packageManager 'deno@2.0.0' |
       | cnpm@9.0.0 | unknown packageManager 'cnpm@9.0.0' |
+
+  # kevin-js package manager 9
+  Scenario Outline: kevin-js package manager 9: an unlisted runner in node_modules/.bin runs through the manager
+    Given package.json lists the devDependencies ""
+    And node_modules/.bin has "jest"
+    And the worktree has the lockfile "<lockfile>"
+    When I run kevin-js with "test"
+    Then the exit status is 0
+    And kevin-js ran "<command>"
+
+    Examples:
+      | lockfile          | command               |
+      | package-lock.json | npx --no-install jest |
+      | pnpm-lock.yaml    | pnpm exec jest        |
+      | yarn.lock         | yarn jest             |
+      | bun.lock          | bunx jest             |
