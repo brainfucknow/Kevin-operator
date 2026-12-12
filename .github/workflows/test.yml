@@ -36,15 +36,26 @@ jobs:
         run: bash test/kevin_test.sh
       - name: Unit specs for kevin-java
         run: bb --config kevin/tools/java/bb.edn spec
+      - &restore-maven
+        name: Restore the stock Maven archive
+        id: maven-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/stock-maven
+          key: stock-maven-3.9.14-bin
       - &verified-maven
         name: Install stock Maven for Java probe tests
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 5 --retry-all-errors -o maven-3.9.14.tar.gz \
-            https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.14/apache-maven-3.9.14-bin.tar.gz
-          echo "d50af8ab5e6005b46a07f0ce9d3719e67cfdf898da988a84871304cd59fb1af0fef2f99dea709e6e66f21f732f905979b5c2dce6b6860406f60a70e84d9cf0b8  maven-3.9.14.tar.gz" | sha512sum --check
-          tar -xzf maven-3.9.14.tar.gz
-          echo "$RUNNER_TEMP/apache-maven-3.9.14/bin" >> "$GITHUB_PATH"
+        env:
+          MAVEN_VERSION: 3.9.14
+          MAVEN_SHA512: d50af8ab5e6005b46a07f0ce9d3719e67cfdf898da988a84871304cd59fb1af0fef2f99dea709e6e66f21f732f905979b5c2dce6b6860406f60a70e84d9cf0b8
+        run: MAVEN_CACHE="$HOME/.cache/stock-maven" bash .github/scripts/install-maven.sh
+      - &save-maven
+        name: Save the stock Maven archive
+        if: steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/stock-maven
+          key: stock-maven-3.9.14-bin
       - name: Check the offline Maven module goal
         run: bash kevin/tools/java/fixtures/code-review-regression.sh
       - name: Run the CRAP gate on the minimum Babashka
@@ -154,7 +165,9 @@ jobs:
         run: bb --config kevin/tools/java/bb.edn hardening
       - name: Property tests for kevin-java
         run: bb --config kevin/tools/java/bb.edn property
+      - *restore-maven
       - *verified-maven
+      - *save-maven
       - name: Accept kevin-java
         run: |
           kevin/bin/kevin tool ensure gherkin-parser
