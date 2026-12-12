@@ -88,7 +88,22 @@
               {:sha "def" :parents ["p1" "p2"] :message "Merge\n" :trailers [] :numstat []}]
              (spec-revisions/read-log (str "abc\u0000p1\u0000Spec\n\nBody\n\nLore-id: 1\n\u0000Lore-id: 1\n\u0000"
                                            "\n3\t1\ta.md\u0000-\t-\tbin.png\u0000"
-                                           "def\u0000p1 p2\u0000Merge\n\u0000\u0000")))))
+                                           "def\u0000p1 p2\u0000Merge\n\u0000\u0000"))))
+
+  (it "keeps tabs after the second one in the path, so a tab-leading path is no rename"
+    (should= [{:sha "d4" :parents ["c3"] :message "after\n" :trailers [] :numstat [["1" "0"]]}
+              {:sha "c3" :parents ["b2"] :message "renames\n" :trailers [] :numstat [["0" "0"] ["0" "0"]]}
+              {:sha "b2" :parents ["a1"] :message "tab paths\n" :trailers [] :numstat [["2" "0"] ["1" "0"]]}
+              {:sha "a1" :parents [] :message "base\n" :trailers [] :numstat [["1" "0"]]}]
+             (spec-revisions/read-log (str "d4\u0000c3\u0000after\n\u0000\u0000"
+                                           "\n1\t0\t\tbar\u0000"
+                                           "c3\u0000b2\u0000renames\n\u0000\u0000"
+                                           "\n0\t0\t\u0000\tfoo\u0000\tbar\u0000"
+                                           "0\t0\t\u0000base.txt\u0000to\ttab\u0000"
+                                           "b2\u0000a1\u0000tab paths\n\u0000\u0000"
+                                           "\n2\t0\t\tfoo\u00001\t0\tmid\tdle\u0000"
+                                           "a1\u0000\u0000base\n\u0000\u0000"
+                                           "\n1\t0\tbase.txt\u0000")))))
 
 (describe "growth"
   (it "is the rounded-down percentage over the baseline, - when it is 0"
