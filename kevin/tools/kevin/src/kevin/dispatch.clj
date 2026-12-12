@@ -88,6 +88,8 @@
   (config/require-agent role)
   (when (config/spec-judge? role)
     (shell/die "'" role "' is the spec-judge: it needs the spec revision's gate reports and runs only as a subagent of the session"))
+  (when (config/advisor? role)
+    (shell/die "'" role "' is the advisor: it advises the operator in the session and runs only as a subagent of the session"))
   (let [id (store/resolve-id id-arg)
         _ (store/refuse-unclosed! id)
         backend (or (not-empty backend) (detect-backend))

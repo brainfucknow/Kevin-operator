@@ -97,3 +97,13 @@ async def test_role_without_progress_still_fails(stage_attempt, monkeypatch):
     outcome = await activities.run_stage_role(params)
     assert (outcome.status, outcome.stage, outcome.report) == ("failed", "coder", "no handoff")
     assert len(builds) == 1
+
+
+@pytest.mark.parametrize("flag", ["gate", "spec-judge", "advisor"])
+async def test_refuses_a_role_that_is_not_a_stage(stage_attempt, monkeypatch, flag):
+    _, builds, params = stage_attempt
+    role = catalogue.Role(name="coder", tier="strong", runs_as="subagent", flags=frozenset([flag]))
+    monkeypatch.setattr(activities, "_load_catalogue", lambda main: ([role], {}))
+    with pytest.raises(ValueError, match="'coder' is not a stage role"):
+        await activities.run_stage_role(params)
+    assert builds == []

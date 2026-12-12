@@ -39,6 +39,17 @@
       (should= [(str "LORE: " head " coder Constraint: keep it")]
                (lore-lines "HEAD" [{:record "created" :commit base}]))))
 
+  (it "keeps the Lore of the created record's own commit, which also holds a task trailer"
+    (let [created (do (git *dir* "commit" "-q" "--allow-empty" "-m"
+                           "Create task\n\nDirective: Operator chose spike\nKevin-Task: t-1\nKevin-Record: created\n")
+                      (git *dir* "rev-parse" "--short" "HEAD"))]
+      (should= [(str "LORE: " created " - Directive: Operator chose spike")]
+               (lore-lines "HEAD" [{:record "created" :commit created}]))))
+
+  (it "leaves out the commit a task started from, which holds no task trailer"
+    (let [base (git *dir* "rev-parse" "--short" "HEAD")]
+      (should= [] (lore-lines "HEAD" [{:record "created" :commit base}]))))
+
   (it "leaves out the commits that a merge brings in"
     (let [base (git *dir* "rev-parse" "--short" "HEAD")]
       (git *dir* "checkout" "-q" "-b" "other")

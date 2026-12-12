@@ -47,7 +47,7 @@ A project keeps its configuration in its own `kevin/`:
 |---|---|
 | `project.md` | Required. The project article that the constitution reads, and `Minimum Kevin version: <major>.<minor>.<patch>`. `kevin init` writes a starter. Every command but `help`, `version` and `home` refuses a runtime older than that version. |
 | `roles.conf`, `routes.conf`, `tiers.conf`, `tools.conf` | Optional. Each replaces the runtime's file of the same name. A project `roles.conf` may drop roles, change their tiers and flags, and add roles. |
-| `roles/<role>.md` | The prompt of each role that the project's `roles.conf` adds: a title line, then a summary line. An added role is a stage or a gate, not a spec-judge. The Mistral Workflow backend also reads a file here for a runtime role, in place of the runtime's prompt. |
+| `roles/<role>.md` | The prompt of each role that the project's `roles.conf` adds: a title line, then a summary line. An added role is a stage or a gate, not a spec-judge or an advisor. The Mistral Workflow backend also reads a file here for a runtime role, in place of the runtime's prompt. |
 | `verify.conf` | Optional: one shell command per line that `kevin finish` runs on the merge before it merges, for example `make test`. Without it, `kevin finish` runs none. |
 
 The prompts of the runtime's roles, the constitution, the language guides
@@ -79,7 +79,8 @@ agent per role on its tier's model, all `kevin` bookkeeping on the task branch,
 and the gate and spec-judge roles running as workflow steps that record
 nothing. A session with neither a harness, a backend CLI, nor a Mistral API
 key runs single-session by design: the operator plays every role and the
-gates and spec-judge are skipped.
+gates and spec-judge are skipped. The advisor runs only as a subagent of the
+session; without one, the orchestrator makes no recommendation.
 
 ## Configuration
 
@@ -141,12 +142,21 @@ Catalogue settings:
   approves. It runs only on a spec revision that a gate audited. The shipped
   [spec-judge](roles/spec-judge.md) turns the loop on. Delete its line to
   turn it off.
+- `advisor` is the one read-only subagent that advises the operator at each
+  decision the orchestrator relays: the route and gates before `kevin new`,
+  approval, the follow-up of a spike, and the model of a role's retry. It is
+  neither a stage nor a gate, cannot be on a route, and records nothing.
+  `kevin dispatch` refuses it and `kevin run` never runs it. The orchestrator
+  shows its advice verbatim and records the operator's decision with
+  `kevin new --lore`, `kevin approve --lore` or `kevin decide`. Without an
+  advisor row the orchestrator makes no recommendation. Only a runtime role
+  can be the advisor.
 - `optional` excludes a role from fallback routes. Include it explicitly in a
   named route, `--route`, or `KEVIN_ROUTE` to enable it.
 - `send-back` lets a role run `kevin handoff <id> --to <role>` with an earlier
   role on the route, other than the specifier. The task then moves forward
   along the route again. `kevin` refuses the third send-back of a task. It
-  combines with `optional`; a gate or a spec-judge cannot have it.
+  combines with `optional`; a gate, a spec-judge or the advisor cannot have it.
 
 Optional reviewers keep the usual approval and handoff flow. The `feature`
 route includes the security reviewer; drop it per task with `kevin route`:

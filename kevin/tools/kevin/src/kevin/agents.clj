@@ -30,7 +30,9 @@
           :old-uses ["Use at a task's specification gate, after the specifier's kevin review and before the operator approves."]}
    :spec-judge {:template "spec-judge-adapter.md" :noun "spec-judge"
                 :use "Use at a task's specification gate, after each spec revision's gates."
-                :old-uses ["Use at a task's specification gate, after the gates of each spec revision, for the spec revision's spec verdict."]}})
+                :old-uses ["Use at a task's specification gate, after the gates of each spec revision, for the spec revision's spec verdict."]}
+   :advisor {:template "advisor-adapter.md" :noun "advisor"
+             :use "Use when the orchestrator needs advice for an operator decision."}})
 
 (defn uses
   "The use sentences of the kind: the current one first, then the earlier ones."
@@ -39,9 +41,9 @@
     (cons use old-uses)))
 
 (def gate-tools
-  "The tools of a gate's and the spec-judge's agent, by harness: reading,
-  searching and the shell for kevin show, kevin spec-revisions and git, without the
-  editing tools."
+  "The tools of a gate's, the spec-judge's and the advisor's agent, by harness:
+  reading, searching and the shell for kevin show, kevin spec-revisions and git,
+  without the editing tools."
   {:claude "Read, Grep, Glob, Bash"
    :copilot "[\"read\", \"search\", \"shell\"]"
    :vibe "enabled_tools = [\"read_file\", \"grep\", \"glob\", \"bash\"]\n"})
@@ -52,6 +54,7 @@
   (let [flags (set (drop 3 row))]
     (cond (flags "gate") :gate
           (flags "spec-judge") :spec-judge
+          (flags "advisor") :advisor
           :else :stage)))
 
 (defn subagents

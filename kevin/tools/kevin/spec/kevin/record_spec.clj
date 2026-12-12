@@ -513,3 +513,15 @@
     (doseq [target ["" "#" "#0" "#012" "#12a" "#-1"]]
       (should= (str "--fixes needs a task id or '#<number>', got '" target "'")
                (record/link-refusal {:fixes target})))))
+
+(describe "lore-refusal"
+  (it "accepts a Directive value without a ' | ' and a Rejected value with one"
+    (should-be-nil (record/lore-refusal "Directive: Operator chose spike"))
+    (should-be-nil (record/lore-refusal "Rejected: the advice | operator chose a feature")))
+
+  (it "refuses a Rejected value without a finding and a reason"
+    (should= "--lore Rejected needs '<finding> | <reason>', got 'only a finding'"
+             (record/lore-refusal "Rejected: only a finding")))
+
+  (it "writes the trailer with the value trimmed"
+    (should= "Directive: Operator chose spike" (record/lore-trailer "Directive:   Operator chose spike  "))))

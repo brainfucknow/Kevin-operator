@@ -78,7 +78,9 @@ LORE: 3e1f0a2 coder Constraint: keep the byline format
 LORE: 3e1f0a2 coder Rejected: byline as a trailer | breaks old commits
 ```
 
-Lines appear oldest commit first, then trailer order. Base-branch merges add
+Lines appear oldest commit first, then trailer order. The `created`,
+`approval` and `decision` records carry the operator's decisions, with the
+role `-`. Base-branch merges add
 no Lore lines. The SHA is abbreviated; the role is the commit's last
 `By <role>.` line, or `-`. Only Git-parsed trailer blocks count; folded values
 print on one line. After finishing, `kevin show` reads the merge's second parent,
@@ -108,6 +110,8 @@ Use `kevin show <id>` when the brief omits needed history or evidence.
 | `kevin new` | Creates a route and starts its first role. Route precedence: `--route`, `KEVIN_ROUTE`, named `feature`, then all non-optional catalogue roles. `--fixes <target>` names what the task repairs: a task id, stored as the full id, or a pull request, quoted: `--fixes '#115'`. `--found-by` needs `--fixes` and says how the defect was found: `pr-review` (a pull request review after the task left the swarm), `ci` (a CI run) or `operator` (the operator reports it). The created record keeps them; `kevin show` prints them as `fixes:` and `found-by:`, and `kevin start` as `FIXES:` and `FOUND-BY:` after `ROUTE:`. |
 | `kevin review` | Specifier requests operator approval of its committed specification. |
 | `kevin approve` / `kevin reject` | Approve advances the specifier; reject requests changes. Approval must match the reviewed role commit; a new specification needs review again. An answer or rejection is not approval. Each `--rejected "<finding> \| <reason>"` on approve records a gate finding the operator approved over as a `Rejected:` trailer of the approval record. |
+| `kevin new --lore` / `kevin approve --lore` | Each `--lore "<Key>: <value>"` records an operator decision as a Lore trailer of the `created` or `approval` record, after any `--rejected` trailers, with one `Lore-id`. Key is `Directive` or `Rejected`. The value is one line, not blank after trimming; a `Rejected` value follows the rules of `--rejected`. A refused `--lore` creates no task, and leaves a task waiting for approval. |
+| `kevin decide <id> --lore "<Key>: <value>"...` | Records operator decisions that have no command of their own, such as the follow-up of a spike or the model of a retry, as a `decision` record from `operator` with those trailers and a `Lore-id`. It keeps stage, route, gates and needs, also on a spike at `done` or a task that waits on the operator. It prints the record's `LORE:` lines. |
 | `kevin spec-verdict <id> <spec-verdict> <text>` | Records the spec-judge's spec verdict on the newest spec revision ([rules](#spec-revisions)). |
 | `kevin ask` / `kevin answer` | Block for an operator decision, then resume the same role. |
 | `kevin handoff` | Requires a clean task worktree and needs `none`; records HEAD and advances to the next route role, then `done`. Use `--to` only as the role prompt directs; it names the current stage or a later route role, and `done` only after the route's last role. When the stage's role has the `send-back` flag, `--to` may also name an earlier route role other than the specifier; the task then moves forward along the route again. A send-back is a handoff record whose target comes before its sender on the route. `kevin` refuses the third send-back of a task. |
@@ -115,7 +119,7 @@ Use `kevin show <id>` when the brief omits needed history or evidence.
 | `kevin new --gates <gates>` / `kevin gates <id> [<gates>]` | `<gates>` is a comma list of gate roles (`kevin gates` lists them), or `none`. kevin stores each role once, in `roles.conf` order, and refuses an empty value or a role that is not a gate. A task without the option has gates `none`, also a task created before gates existed. `kevin gates <id>` prints the task's gates, one per line, and nothing for `none`. `kevin gates <id> <gates>` changes an open task's gates with a `gates` record that keeps stage, route and needs; it is not a spec revision. `kevin start` and `kevin show` print `GATES:` after `ROUTE:`; `kevin ls` prints the gates as the fifth column. |
 | `kevin next <role>` | Lists open tasks at that stage needing nothing; blocked tasks stay hidden. |
 
-`kevin new`, `kevin approve`, `kevin reject`, `kevin spec-verdict`, `kevin answer`, `kevin finish`,
+`kevin new`, `kevin approve`, `kevin decide`, `kevin reject`, `kevin spec-verdict`, `kevin answer`, `kevin finish`,
 a route change and a gates change are the operator's. `kevin dispatch` and `kevin run` start each role and gate with
 `KEVIN_DISPATCHED` set to its name, and those commands refuse to run
 under it. `kevin run` also stops when a stage it dispatched added an operator

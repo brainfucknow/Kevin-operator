@@ -121,7 +121,7 @@ async def run_stage_role(params: StageRunInput) -> RoleOutcome:
     works in the task worktree and hands off through kevin."""
     roles, tiers = _load_catalogue(params.co.main)
     role = catalogue.role_by_name(roles, params.role)
-    if role is None or role.is_gate or role.is_spec_judge:
+    if role is None or not role.is_stage:
         raise ValueError(f"'{params.role}' is not a stage role")
     before = kevinkit.read_state(params.co.main, params.task_id)
     if before.needs in ("operator", "approval"):

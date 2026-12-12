@@ -35,6 +35,14 @@ class Role:
     def is_spec_judge(self) -> bool:
         return "spec-judge" in self.flags
 
+    @property
+    def is_advisor(self) -> bool:
+        return "advisor" in self.flags
+
+    @property
+    def is_stage(self) -> bool:
+        return not (self.is_gate or self.is_spec_judge or self.is_advisor)
+
 
 def load_roles(roles_conf: str) -> list[Role]:
     """The roles of roles.conf in file (canonical) order."""
@@ -94,9 +102,9 @@ def spec_judge(roles: list[Role]) -> str | None:
 
 
 def stages(roles: list[Role]) -> list[str]:
-    """The stage roles in file order: every role that is neither a gate nor
-    the spec-judge."""
-    return [r.name for r in roles if not r.is_gate and not r.is_spec_judge]
+    """The stage roles in file order: every role that is not a gate, the
+    spec-judge or the advisor."""
+    return [r.name for r in roles if r.is_stage]
 
 
 def role_by_name(roles: list[Role], name: str) -> Role | None:

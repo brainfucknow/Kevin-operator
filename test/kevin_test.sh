@@ -204,7 +204,8 @@ reviewed_task() {
   kevin review "$t" >/dev/null
   echo "$t"
 }
-assert_match "help lists approve --rejected" "$(kevin help)" '^  approve <id> \[--rejected "<finding> \| <reason>"\]\.\.\.$'
+assert_match "help lists approve --rejected and --lore" "$(kevin help)" '^  approve <id> \[--rejected "<finding> \| <reason>"\]\.\.\. \[--lore "<Key>: <value>"\]\.\.\.$'
+assert_match "help lists decide among the operator commands" "$(kevin help | sed -n '/^Operator commands/,/^Role commands/p')" '^  decide <id> --lore "<Key>: <value>"\.\.\.$'
 ida="$(reviewed_task "Approve over findings")"
 spec_sha="$(git rev-parse --short "swarm/$ida^")"
 out="$(kevin approve "$ida" --rejected "DEFECT, LOW: a | b | accepted by the operator at the gate" --rejected "  C | d  ")"
@@ -242,6 +243,29 @@ tip="$(git rev-parse "swarm/$idb")"
 assert_match "approve --rejected refuses a moved review commit" "$(kevin approve "$idb" --rejected "A | b" 2>&1 || true)" "changed since review"
 assert_eq "the moved-commit refusal writes no record" "$(git rev-parse "swarm/$idb")" "$tip"
 assert_match "approve --rejected refuses a task not waiting for approval" "$(kevin approve "$ida" --rejected "A | b" 2>&1 || true)" "not waiting for approval"
+
+# operator decision Lore: new --lore, approve --lore, decide
+idl="$(kevin new "Lore route" -m x --lore " Directive: Operator chose feature, as advised: route feature " --lore "Rejected: gates falsifier | operator chose none")"
+created_sha="$(git rev-parse --short "swarm/$idl")"
+assert_eq "new --lore writes the trailers in order on the created record" \
+  "$(git log -1 --format='%(trailers:key=Directive,key=Rejected,valueonly=false)' "swarm/$idl" | sed '/^$/d')" \
+  "$(printf 'Directive: Operator chose feature, as advised: route feature\nRejected: gates falsifier | operator chose none')"
+assert_match "show prints the created record's decision Lore" "$(kevin show "$idl")" "^LORE: $created_sha - Directive: Operator chose feature, as advised: route feature$"
+assert_match "start prints the created record's decision Lore" "$(kevin start "$idl")" "^LORE: $created_sha - Rejected: gates falsifier \| operator chose none$"
+swarm_before="$(git for-each-ref refs/heads/swarm/)"
+assert_match "new refuses a --lore key other than Directive or Rejected" "$(kevin new "Bad lore" -m x --lore "Constraint: x" 2>&1 || true)" \
+  "^kevin: --lore needs 'Directive: <value>' or 'Rejected: <finding> \| <reason>', got 'Constraint: x'$"
+assert_eq "a refused new --lore creates no task" "$(git for-each-ref refs/heads/swarm/)" "$swarm_before"
+out="$(kevin decide "$idl" --lore "Directive: Operator chose opus" --lore "Rejected: keep | operator chose opus")"
+decision_sha="$(git rev-parse --short "swarm/$idl")"
+assert_match "decide prints the record's LORE lines" "$out" "^LORE: $decision_sha - Rejected: keep \| operator chose opus$"
+assert_eq "decide keeps the stage and needs" "$(kevin show "$idl" | grep -A1 '^type: decision$')" "$(printf 'type: decision\nfrom: operator')"
+assert_eq "decide keeps the stage" "$(kevin stage "$idl")" "specifier"
+tip="$(git rev-parse "swarm/$idl")"
+assert_match "decide needs --lore" "$(kevin decide "$idl" 2>&1 || true)" '^kevin: decide needs --lore "<Key>: <value>"$'
+assert_match "decide refuses another argument" "$(kevin decide "$idl" --lore "Directive: x" extra 2>&1 || true)" "^kevin: unknown decide argument 'extra'$"
+assert_match "decide refuses a dispatched role" "$(KEVIN_DISPATCHED=coder kevin decide "$idl" --lore "Directive: x" 2>&1 || true)" "^kevin: decide is the operator's; the dispatched coder cannot run it$"
+assert_eq "the refused decides write no record" "$(git rev-parse "swarm/$idl")" "$tip"
 
 # routes
 assert_eq "routes lists the presets" "$(kevin routes | awk '{print $1}' | paste -sd ' ' -)" "feature bugfix refactor harden spike spec-code-qa code-qa"
@@ -367,7 +391,7 @@ assert_eq "the security reviewer cannot send back" "$rc $err" "1 kevin: --to cod
 sed -i 's/^coder     strong   subagent$/coder strong subagent audit/' kevin/roles.conf
 set +e; out="$(kevin check 2>&1)"; rc=$?; set -e
 assert_eq "check refuses the audit flag" "$rc" "1"
-assert_match "check names the audit flag as unknown" "$out" "^CHECK: roles.conf: 'coder' has unknown flag 'audit' \(only optional, gate, spec-judge, send-back\)$"
+assert_match "check names the audit flag as unknown" "$out" "^CHECK: roles.conf: 'coder' has unknown flag 'audit' \(only optional, gate, spec-judge, advisor, send-back\)$"
 cp "$HERE/kevin/roles.conf" kevin/roles.conf
 assert_match "check accepts roles.conf without the flag" "$(kevin check)" "^CHECK: ok"
 id5="$(kevin new "First handoff" -m "x" --route "coder,qa")"
@@ -774,6 +798,23 @@ jl="$(jq_spec "Spec-judge loop")"
 assert_match "dispatch refuses the spec-judge" "$(kevin dispatch spec-judge "$jl" claude 2>&1 || true)" "^kevin: 'spec-judge' is the spec-judge: it needs the spec revision's gate reports"
 assert_match "dispatch refuses the spec-judge on the mistral backend too" "$(kevin dispatch spec-judge "$jl" mistral 2>&1 || true)" "^kevin: 'spec-judge' is the spec-judge"
 
+# advisor: a read-only subagent, not a stage and not a gate
+assert_eq "roles leaves out the advisor" "$(kevin roles | grep -c '^advisor$' || true)" "0"
+assert_eq "gates leaves out the advisor" "$(kevin gates | grep -c '^advisor$' || true)" "0"
+assert_match "check counts no advisor stage" "$(kevin check)" "^CHECK: ok \(9 roles, 7 routes\)$"
+assert_eq "agent names the advisor's plugin agents" "$(for h in claude copilot codex vibe; do kevin agent advisor "$h"; done)" \
+  "$(printf 'AGENT: kevin:advisor\nAGENT: advisor\nAGENT: none\nAGENT: kevin:advisor')"
+assert_match "a route that names the advisor is refused" "$(kevin new "Advisor route" -m x --route specifier,advisor,coder 2>&1 || true)" \
+  "^kevin: 'advisor' in route 'specifier,advisor,coder' is the advisor, not a stage; it advises the operator$"
+assert_match "--gates refuses the advisor" "$(kevin new "Advisor gate" -m x --gates advisor 2>&1 || true)" "'advisor' is not a gate role"
+assert_match "gates refuses the advisor" "$(kevin gates "$jl" advisor 2>&1 || true)" "'advisor' is not a gate role"
+advisor_tip="$(git rev-parse "swarm/$jl")"
+for backend in claude codex copilot mistral; do
+  assert_eq "dispatch refuses the advisor on $backend" "$(kevin dispatch advisor "$jl" "$backend" 2>&1; echo "rc=$?")" \
+    "$(printf "kevin: 'advisor' is the advisor: it advises the operator in the session and runs only as a subagent of the session\nrc=1")"
+done
+assert_eq "a refused advisor dispatch records nothing" "$(git rev-parse "swarm/$jl")" "$advisor_tip"
+
 # backend detection must not depend on the machine's PATH: a copy of PATH
 # without the CLI backends, so a developer machine with claude installed runs
 # the same cases as CI
@@ -932,7 +973,7 @@ assert_eq "harvest reads old records as new ones" "$(kevin harvest | jq -c --arg
 assert_eq "kevin does not rewrite old records" "$(git log -1 --format=%B "swarm/$jo" | grep -c '^SwarmForge-Verdict: stuck$')" "1"
 
 sed -i 's/^spec-judge \(.*\) spec-judge$/spec-judge \1 judge/' kevin/roles.conf
-assert_eq "check refuses the old judge flag" "$(kevin check 2>&1 | grep -c "roles.conf: 'spec-judge' has unknown flag 'judge' (only optional, gate, spec-judge, send-back)")" "1"
+assert_eq "check refuses the old judge flag" "$(kevin check 2>&1 | grep -c "roles.conf: 'spec-judge' has unknown flag 'judge' (only optional, gate, spec-judge, advisor, send-back)")" "1"
 assert_fails "check fails on the old judge flag" kevin check
 copy_kevin .
 sed -i '/^spec-judge /d' kevin/roles.conf
@@ -1122,9 +1163,11 @@ needs_before="$(kevin ls --needs)"
 
 new_entry="$(printf '%s\n' \
   '  new <title> [-m text | -F file] [--route NAME|a,b,c] [--gates <gates>]' \
-  "      [--fixes <id>|'#N' [--found-by pr-review|ci|operator]]" \
+  "      [--fixes <id>|'#N' [--found-by pr-review|ci|operator]] [--lore \"<Key>: <value>\"]..." \
   '                                  create a task on a route; prints its id. <gates> is a' \
-  '                                  comma list of gate roles, or none (the default)')"
+  '                                  comma list of gate roles, or none (the default). Each' \
+  "                                  --lore records the operator's decision as a Directive" \
+  '                                  or Rejected Lore trailer of the created record')"
 ask_entry='  ask <id> <text>                 record a question and stop: needs operator'
 answer_entry="  answer <id> <text>              answer a role's question and clear needs operator"
 reject_entry='  reject <id> <text>              send the specification back to the specifier'

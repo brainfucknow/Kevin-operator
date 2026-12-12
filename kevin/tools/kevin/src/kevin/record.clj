@@ -168,7 +168,7 @@
 
 (def ^:private record-types
   #{"created" "question" "answer" "review" "approval" "changes-requested"
-    "route" "gates" "handoff" "spec-verdict" "finished" "moved"})
+    "route" "gates" "handoff" "spec-verdict" "finished" "moved" "decision"})
 
 (defn recognized?
   "Whether parsed, legacy-normalized trailers identify a known task record."
@@ -178,13 +178,43 @@
 (defn rejected-refusal
   "Why value cannot be the value of a `Rejected: <finding> | <reason>` trailer,
   or nil: it must be one line, split at its last ` | ` into a finding and a
-  reason that are not blank."
-  [value]
-  (let [at (str/last-index-of value " | ")]
-    (cond (re-find #"[\r\n]" value) "--rejected takes one line"
-          (nil? at) (str "--rejected needs '<finding> | <reason>', got '" value "'")
-          (or (str/blank? (subs value 0 at)) (str/blank? (subs value (+ at 3))))
-          (str "--rejected needs a finding and a reason around its last ' | ', got '" value "'"))))
+  reason that are not blank. label names the option in the refusal."
+  ([value] (rejected-refusal value "--rejected"))
+  ([value label]
+   (let [at (str/last-index-of value " | ")]
+     (cond (re-find #"[\r\n]" value) (str label " takes one line")
+           (nil? at) (str label " needs '<finding> | <reason>', got '" value "'")
+           (or (str/blank? (subs value 0 at)) (str/blank? (subs value (+ at 3))))
+           (str label " needs a finding and a reason around its last ' | ', got '" value "'")))))
+
+(def ^:private decision-keys
+  "The Lore keys that an operator decision may carry."
+  #{"Directive" "Rejected"})
+
+(defn- lore-parts
+  "The key and the trimmed value of a `<Key>: <value>` text, or nil."
+  [text]
+  (when-let [[_ key value] (re-matches #"(?s)([^:]*):(.*)" text)]
+    [key (str/trim value)]))
+
+(defn lore-refusal
+  "Why text, trimmed, cannot be an operator decision's `<Key>: <value>` Lore
+  trailer, or nil: one line, key Directive or Rejected, a value that is not
+  blank, and for Rejected a value that rejected-refusal accepts."
+  [text]
+  (let [[key value] (lore-parts text)]
+    (cond (re-find #"[\r\n]" text) "--lore takes one line"
+          (not (decision-keys key))
+          (str "--lore needs 'Directive: <value>' or 'Rejected: <finding> | <reason>', got '" text "'")
+          (str/blank? value) (str "--lore needs a value after '" key ":', got '" text "'")
+          (= "Rejected" key) (rejected-refusal value "--lore Rejected"))))
+
+(defn lore-trailer
+  "The trailer line of a `<Key>: <value>` text that lore-refusal accepts, with
+  the value trimmed."
+  [text]
+  (let [[key value] (lore-parts text)]
+    (str key ": " value)))
 
 (defn rejected-finding
   "The :finding and :reason of a `Rejected:` value, split at its last ` | `, and
@@ -217,10 +247,11 @@
   (str/starts-with? target "#"))
 
 (defn- lore-trailers
-  "The Lore-id and Rejected trailer lines of a record that has a :lore-id."
-  [{:keys [lore-id rejected]}]
+  "The Lore-id, Rejected and decision trailer lines of a record that has a
+  :lore-id: the --rejected values, then the :lore trailer lines."
+  [{:keys [lore-id rejected lore]}]
   (when lore-id
-    (cons (str "Lore-id: " lore-id) (map #(str "Rejected: " %) rejected))))
+    (concat [(str "Lore-id: " lore-id)] (map #(str "Rejected: " %) rejected) lore)))
 
 (defn message
   "The commit message of a record."

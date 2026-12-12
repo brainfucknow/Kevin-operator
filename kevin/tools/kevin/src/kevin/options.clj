@@ -15,17 +15,24 @@ Operator commands
                                   commits. --convert first turns a committed install into
                                   configuration and stages the change
   new <title> [-m text | -F file] [--route NAME|a,b,c] [--gates <gates>]
-      [--fixes <id>|'#N' [--found-by pr-review|ci|operator]]
+      [--fixes <id>|'#N' [--found-by pr-review|ci|operator]] [--lore \"<Key>: <value>\"]...
                                   create a task on a route; prints its id. <gates> is a
-                                  comma list of gate roles, or none (the default)
+                                  comma list of gate roles, or none (the default). Each
+                                  --lore records the operator's decision as a Directive
+                                  or Rejected Lore trailer of the created record
   route <id> [NAME|a,b,c]         print or change the task's route
   gates <id> [<gates>]            print the task's gates, one per line, or change them
   ls [--stage ROLE] [--needs]     list open tasks
   show <id>                       show a task with all records, also once finished
   answer <id> <text>              answer a role's question and clear needs operator
-  approve <id> [--rejected \"<finding> | <reason>\"]...
+  approve <id> [--rejected \"<finding> | <reason>\"]... [--lore \"<Key>: <value>\"]...
                                   accept the specification and hand it to the next role;
-                                  each --rejected records a finding approved over
+                                  each --rejected records a finding approved over, each
+                                  --lore the operator's decision as a Directive or
+                                  Rejected Lore trailer of the approval
+  decide <id> --lore \"<Key>: <value>\"...
+                                  record operator decisions as Directive or Rejected Lore
+                                  trailers of a decision record; changes nothing else
   reject <id> <text>              send the specification back to the specifier
   spec-verdict <id> <converged|continue|needs-operator|stuck> <text>
                                   record the spec-judge's spec verdict on the newest spec revision; continue
@@ -95,7 +102,7 @@ Environment
   KEVIN_ROLE           role name used for `from:` (default: the task's stage)
   KEVIN_DISPATCHED
                        set by dispatch and run to the role or gate they start;
-                       new, approve, reject, spec-verdict, answer, route and gates changes and finish
+                       new, approve, decide, reject, spec-verdict, answer, route and gates changes and finish
                        refuse to run under it
   KEVIN_BACKEND        default backend for dispatch/run; set by dispatch and run to the
                        backend they start; under dispatch, records carry it
@@ -136,9 +143,11 @@ Environment
 (defn parse
   "Reads flags into a map. values maps a flag that takes a value to its key, or
   to [key transform]; switches maps a flag without a value to its key. A flag
-  in once may not be given twice; any other keeps its last value."
+  in once may not be given twice; a flag in many collects its values in a
+  vector, in order; any other keeps its last value."
   ([command args values switches] (parse command args values switches #{}))
-  ([command args values switches once]
+  ([command args values switches once] (parse command args values switches once #{}))
+  ([command args values switches once many]
    (loop [opts {} seen #{} [flag value :as args] args]
      (cond
        (empty? args) opts
@@ -146,7 +155,10 @@ Environment
        (values flag) (let [[key transform] (if (vector? (values flag)) (values flag) [(values flag) identity])]
                        (require-value args)
                        (when (and (once flag) (seen flag)) (shell/die flag " given twice"))
-                       (recur (assoc opts key (transform value)) (conj seen flag) (drop 2 args)))
+                       (recur (if (many flag)
+                                (update opts key (fnil conj []) (transform value))
+                                (assoc opts key (transform value)))
+                              (conj seen flag) (drop 2 args)))
        :else (shell/die "unknown " command " option '" flag "'")))))
 
 (defn free-text
@@ -205,15 +217,35 @@ Environment
                   :summary (message nil (concat (take at args) (drop (+ at 2) args)))}))
            :allow? allow?)))
 
-(defn rejections
-  "The values of the `--rejected <finding> | <reason>` options that make up
-  args, each trimmed, in order; stops on any other argument and on a value that
-  record/rejected-refusal refuses."
-  [args]
-  (loop [values [] [flag value :as args] args]
+(defn lore-value
+  "The trailer line of a --lore value; stops on a value that
+  record/lore-refusal refuses."
+  [value]
+  (let [text (str/trim value)]
+    (some-> (record/lore-refusal text) shell/die)
+    (record/lore-trailer text)))
+
+(defn- rejected-value [value]
+  (let [text (str/trim value)]
+    (some-> (record/rejected-refusal text) shell/die)
+    text))
+
+(defn repeated
+  "The values of the options that make up args, by key, each in order. flags
+  maps each option to [key value-fn]; value-fn turns its value into the one
+  kept, or stops. Stops on any other argument, naming command."
+  [command flags args]
+  (loop [found {} [flag value :as args] args]
     (cond
-      (empty? args) values
-      (not= "--rejected" flag) (shell/die "unknown approve argument '" flag "'")
-      :else (let [value (do (require-value args) (str/trim value))]
-              (some-> (record/rejected-refusal value) shell/die)
-              (recur (conj values value) (drop 2 args))))))
+      (empty? args) found
+      (not (flags flag)) (shell/die "unknown " command " argument '" flag "'")
+      :else (let [[key value-fn] (flags flag)]
+              (require-value args)
+              (recur (update found key (fnil conj []) (value-fn value)) (drop 2 args))))))
+
+(defn approval
+  "The :rejected values of the `--rejected <finding> | <reason>` options and
+  the :lore trailer lines of the `--lore <Key>: <value>` options that make up
+  args, each trimmed, in order."
+  [args]
+  (repeated "approve" {"--rejected" [:rejected rejected-value] "--lore" [:lore lore-value]} args))

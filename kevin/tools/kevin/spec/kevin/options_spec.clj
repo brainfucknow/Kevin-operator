@@ -3,14 +3,23 @@
             [kevin.options :as options]))
 
 (defn- refusal [args]
-  (try (options/rejections args) nil (catch clojure.lang.ExceptionInfo e (ex-message e))))
+  (try (options/approval args) nil (catch clojure.lang.ExceptionInfo e (ex-message e))))
 
-(describe "rejections"
+(describe "approval options"
   (it "are none without arguments"
-    (should= [] (options/rejections [])))
+    (should= {} (options/approval [])))
 
   (it "are the trimmed values of each --rejected, in order"
-    (should= ["A | b" "C | x | d"] (options/rejections ["--rejected" "  A | b \n" "--rejected" "C | x | d"])))
+    (should= {:rejected ["A | b" "C | x | d"]} (options/approval ["--rejected" "  A | b \n" "--rejected" "C | x | d"])))
+
+  (it "keep each --lore as a trimmed trailer line, in order, apart from --rejected"
+    (should= {:rejected ["A | b"] :lore ["Directive: go" "Rejected: approve | no"]}
+             (options/approval ["--lore" " Directive:   go " "--rejected" "A | b" "--lore" "Rejected: approve | no"])))
+
+  (it "refuses a --lore that record/lore-refusal refuses"
+    (should= "--lore needs a value" (refusal ["--lore"]))
+    (should= "--lore needs 'Directive: <value>' or 'Rejected: <finding> | <reason>', got 'Tested: x'" (refusal ["--lore" "Tested: x"]))
+    (should= "--lore Rejected needs '<finding> | <reason>', got 'a'" (refusal ["--lore" "Rejected: a"])))
 
   (it "checks the trimmed value"
     (should= "--rejected needs '<finding> | <reason>', got 'A |'" (refusal ["--rejected" "A | "])))
