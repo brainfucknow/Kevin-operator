@@ -4,6 +4,7 @@
             [clojure.data.xml :as xml]
             [clojure.set :as set]
             [clojure.string :as str]
+            [clojure.test :as t]
             [clojure.test.check.generators :as gen]
             [clojure.test.check.properties :as prop]
             [property-support :refer [defspec]]
@@ -39,19 +40,30 @@
   [patterns path]
   (boolean (some #(re-find % path) patterns)))
 
+(defn- include-exactly-under-root?
+  "Whether the Include pattern for root `root-parts` finds a path under it and no
+  sibling or nested path outside it. The nested path's first segment differs
+  from the root's, so the nested path is never under the root."
+  [root-parts below suffix sep]
+  (let [root (absolute root-parts)
+        [include] (sources (xml/parse-str (coverage/settings-xml root [])) "Include")
+        under (str (join-with sep (cons "" root-parts)) sep (join-with sep below))
+        sibling (str root suffix "/" (str/join "/" below))
+        outside (if (= suffix (first root-parts)) (str suffix "_") suffix)
+        nested (str "/" outside root "/" (str/join "/" below))]
+    (and (matches-any? [include] under)
+         (not (matches-any? [include] sibling))
+         (not (matches-any? [include] nested)))))
+
 (defspec settings-include-exactly-the-paths-under-root trials
   (prop/for-all [root-parts segments
                  below segments
                  suffix segment
                  sep separator]
-    (let [root (absolute root-parts)
-          [include] (sources (xml/parse-str (coverage/settings-xml root [])) "Include")
-          under (str (join-with sep (cons "" root-parts)) sep (join-with sep below))
-          sibling (str root suffix "/" (str/join "/" below))
-          nested (str "/" suffix root "/" (str/join "/" below))]
-      (and (matches-any? [include] under)
-           (not (matches-any? [include] sibling))
-           (not (matches-any? [include] nested))))))
+    (include-exactly-under-root? root-parts below suffix sep)))
+
+(t/deftest settings-include-holds-when-the-nested-prefix-repeats-the-root
+  (t/is (include-exactly-under-root? ["d"] [" "] "d" "/")))
 
 (defspec settings-exclude-obj-sources-and-nothing-else trials
   (prop/for-all [root-parts segments
