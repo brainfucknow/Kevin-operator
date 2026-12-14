@@ -121,6 +121,10 @@ jobs:
           "$HOME/bin/bb" --version
       - name: Download dependencies with retries
         run: bash .github/scripts/warm-deps.sh gherkin-parser
+      - name: Lint Kevin's Clojure with clj-kondo
+        run: bash test/lint.sh
+      - name: Test the clj-kondo install
+        run: bash test/clj_kondo_install_test.sh
       - name: Test kevin
         run: bash test/kevin_test.sh
       - name: Test kevin tool

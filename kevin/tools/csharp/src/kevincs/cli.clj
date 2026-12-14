@@ -54,9 +54,9 @@
                               jscpd clones touching changed lines; exit 1 if any
   mutate [--base REF] [--all] [--report-only] [-- stryker args]
                               " (if (:no-mutation *language*) (str "unsupported for " (:label *language*) "; exit 2")
-                                    (str "Stryker on changed files (--since); exit 1 on survivors;
+                                    "Stryker on changed files (--since); exit 1 on survivors;
                               needs dotnet-stryker pinned in a committed tool manifest
-                              at the repository root")) "
+                              at the repository root") "
   metrics [dotnet-metrics args]
                               dotnet dotnet-metrics on the whole existing project, every
                               argument passed on; prints its report and keeps its exit status;

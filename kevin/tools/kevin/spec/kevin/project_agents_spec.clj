@@ -6,7 +6,7 @@
             [kevin.project-agents :as project-agents]
             [kevin.repo-support :refer [*dir* with-repo write-conf! captured write! files]]))
 
-(defn- read [path] (slurp (str (fs/path *dir* path))))
+(defn- read-file [path] (slurp (str (fs/path *dir* path))))
 
 (def ^:dynamic *runtime* nil)
 
@@ -38,7 +38,7 @@
     (fast! "claude-haiku-5-5 low gpt-mini")
     (should= 0 (:status (captured #(adapters/adapters []))))
     (should= [".claude/agents/kevin-cleaner.md"] (project-agents/paths *dir*))
-    (should-contain "\nmodel: claude-haiku-5-5\n# kevin-generated: 0.3.0\n---\n" (read ".claude/agents/kevin-cleaner.md"))
+    (should-contain "\nmodel: claude-haiku-5-5\n# kevin-generated: 0.3.0\n---\n" (read-file ".claude/agents/kevin-cleaner.md"))
     (should-contain "\n/.claude/agents/kevin-cleaner.md\n" (exclude))
     (should-not (fs/exists? (fs/path *dir* "agents"))))
 
@@ -56,7 +56,7 @@
       (should= 1 status)
       (should= ".github/agents/cleaner.agent.md exists and kevin did not write it" err)
       (should= excluded (exclude)))
-    (should= "mine\n" (read ".github/agents/cleaner.agent.md"))
+    (should= "mine\n" (read-file ".github/agents/cleaner.agent.md"))
     (should= [".github/agents/cleaner.agent.md"] (project-agents/paths *dir*)))
 
   (it "refuses to write through a symbolic link"
@@ -94,8 +94,8 @@
     (should= 0 (:status (captured #(adapters/adapters []))))
     (should= [".claude/agents/kevin-designer.md" ".codex/agents/designer.toml" ".github/agents/designer.agent.md"]
              (project-agents/paths *dir*))
-    (should-contain (str "Read `" (fs/path *dir* "kevin" "roles" "designer.md") "`") (read ".claude/agents/kevin-designer.md"))
-    (should-contain "\"Kevin designer role. Draws: screens # and 'flows'. Use for a task whose stage is designer.\"" (read ".claude/agents/kevin-designer.md")))
+    (should-contain (str "Read `" (fs/path *dir* "kevin" "roles" "designer.md") "`") (read-file ".claude/agents/kevin-designer.md"))
+    (should-contain "\"Kevin designer role. Draws: screens # and 'flows'. Use for a task whose stage is designer.\"" (read-file ".claude/agents/kevin-designer.md")))
 
   (it "is how kevin agent names the agent, the model and a missing or stale project agent"
     (fast! "claude-haiku-5-5 low gpt-mini")

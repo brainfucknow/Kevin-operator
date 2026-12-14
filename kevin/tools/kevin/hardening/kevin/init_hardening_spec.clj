@@ -1,5 +1,6 @@
 (ns kevin.init-hardening-spec
   (:require [babashka.fs :as fs]
+            [clojure.string]
             [speclj.core :refer [around describe it should-not should= should-contain]]
             [kevin.installed :as installed]
             [kevin.repo-support :refer [*dir* captured git with-repo]]

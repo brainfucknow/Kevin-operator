@@ -1,5 +1,6 @@
 (ns kevin.record-spec
-  (:require [speclj.core :refer [describe it should= should should-not should-be-nil should-not-contain]]
+  (:require [clojure.string]
+            [speclj.core :refer [describe it should= should should-not should-be-nil should-not-contain]]
             [kevin.record :as record]))
 
 (describe "slug"

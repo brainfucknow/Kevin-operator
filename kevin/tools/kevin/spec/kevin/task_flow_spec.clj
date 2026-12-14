@@ -711,7 +711,7 @@
 
   (it "prints the command's usage line for help text and records nothing"
     (let [id (new-id "Probe")]
-      (doseq [[cmd [f entry]] text-commands
+      (doseq [[_ [f entry]] text-commands
               arg ["--help" "-h" " --help "]]
         (let [before (out task/show [id])]
           (should= (str/trim entry) (out f [id arg]))
@@ -721,7 +721,7 @@
 
   (it "refuses every other '-'-prefixed text and records nothing"
     (let [id (new-id "Probe")]
-      (doseq [[cmd [f _ refusal]] text-commands
+      (doseq [[_ [f _ refusal]] text-commands
               text ["-x" "--help extra"]]
         (let [before (out task/show [id])]
           (fails-with refusal #(f [id text]))

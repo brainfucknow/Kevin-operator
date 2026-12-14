@@ -1,6 +1,5 @@
 (ns kevin.config-repo-spec
   (:require [babashka.fs :as fs]
-            [clojure.string :as str]
             [speclj.core :refer [around describe it should-contain should=]]
             [kevin.config :as config]
             [kevin.repo-support :as support :refer [*dir* with-repo]]

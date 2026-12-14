@@ -6,7 +6,7 @@
             [kevin.project-agents :as project-agents]
             [kevin.repo-support :refer [*dir* with-repo write-conf! captured]]))
 
-(defn- read [path] (slurp (str (fs/path *dir* path))))
+(defn- read-file [path] (slurp (str (fs/path *dir* path))))
 
 (defn- with-runtime [run-spec]
   (with-repo
@@ -28,14 +28,14 @@
   (it "names the runtime prompt of a runtime role, not the path of a checkout file"
     (fast! "claude-haiku-5-5 low gpt-mini")
     (captured #(adapters/adapters []))
-    (should-contain "<home>/roles/cleaner.md" (read ".claude/agents/kevin-cleaner.md")))
+    (should-contain "<home>/roles/cleaner.md" (read-file ".claude/agents/kevin-cleaner.md")))
 
   (it "rewrites a stale project agent that kevin wrote"
     (fast! "claude-haiku-5-5 low gpt-mini")
     (captured #(adapters/adapters []))
-    (let [fresh (read ".claude/agents/kevin-cleaner.md")]
+    (let [fresh (read-file ".claude/agents/kevin-cleaner.md")]
       (spit (str (fs/path *dir* ".claude/agents/kevin-cleaner.md")) (str fresh "stale\n"))
       (should-contain "WARNING: .claude/agents/kevin-cleaner.md is stale" (:out (captured #(project-agents/agent-command ["cleaner" "claude"]))))
       (should= 0 (:status (captured #(adapters/adapters []))))
-      (should= fresh (read ".claude/agents/kevin-cleaner.md"))
+      (should= fresh (read-file ".claude/agents/kevin-cleaner.md"))
       (should-not-contain "WARNING" (:out (captured #(project-agents/agent-command ["cleaner" "claude"])))))))

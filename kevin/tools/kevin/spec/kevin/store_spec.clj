@@ -116,7 +116,7 @@
   (it "do not include a merge whose finished lines are not in its trailer block"
     (create! "t-1")
     (repo/git *dir* "merge" "-q" "--no-ff" "-m"
-              (str "Merge\n\nKevin-Record: finished\nKevin-Task: t-1\n\nnot trailers: the end")
+              "Merge\n\nKevin-Record: finished\nKevin-Task: t-1\n\nnot trailers: the end"
               "swarm/t-1")
     (should= [] (store/finished-ids))))
 

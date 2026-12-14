@@ -10,7 +10,7 @@
             [kevin.repo-support :refer [*dir* with-repo write-conf! captured write! files]]
             [kevin.shell :as shell]))
 
-(defn- read [path] (slurp (str (fs/path *dir* path))))
+(defn- read-file [path] (slurp (str (fs/path *dir* path))))
 
 (def ^:private runtime-home
   "The kevin/ directory of this checkout, whose roles the length check covers."
@@ -46,7 +46,7 @@
              (sort (map fs/file-name (fs/list-dir (fs/path *dir* ".github/plugin/agents")))))
     (should-not (fs/exists? (fs/path *dir* ".claude/agents")))
     (should-not (fs/exists? (fs/path *dir* ".github/agents")))
-    (let [coder (read "agents/coder.md")]
+    (let [coder (read-file "agents/coder.md")]
       (should-contain "\nname: coder\n" coder)
       (should-contain "\nmodel: opus\n" coder)
       (should-contain "Does coder work." coder)
@@ -54,14 +54,14 @@
       (should-contain "Read `<home>/roles/coder.md`." coder)
       (should-not-contain "{{" coder)
       (should-not-contain "kevin-generated" coder))
-    (should-contain "\nmodel: gpt-5\n" (read ".github/plugin/agents/coder.agent.md")))
+    (should-contain "\nmodel: gpt-5\n" (read-file ".github/plugin/agents/coder.agent.md")))
 
   (it "writes the Vibe plugin agents with the plugin schema version and deletes them with the role"
     (source-checkout!)
     (should= 0 (:status (captured #(adapters/adapters []))))
     (should= ["cleaner.toml" "coder.toml" "specifier.toml"]
              (sort (map fs/file-name (fs/list-dir (fs/path *dir* "ai.mistral.vibe/agents")))))
-    (let [coder (read "ai.mistral.vibe/agents/coder.toml")]
+    (let [coder (read-file "ai.mistral.vibe/agents/coder.toml")]
       (should (str/starts-with? coder "schema_version = 1\n"))
       (should-contain "agent_type = \"subagent\"" coder)
       (should-contain (-> (shell/template "adapter.md")
@@ -77,11 +77,11 @@
     (source-checkout!)
     (write-gate!)
     (should= 0 (:status (captured #(adapters/adapters []))))
-    (should-contain "Read `<home>/roles/falsifier.md`" (read "agents/falsifier.md"))
-    (should-contain "\ntools: Read, Grep, Glob, Bash\n" (read "agents/falsifier.md"))
-    (should-contain "\ntools: [\"read\", \"search\", \"shell\"]\n" (read ".github/plugin/agents/spec-judge.agent.md"))
-    (should-contain "Read `<home>/roles/spec-judge.md`" (read "agents/spec-judge.md"))
-    (should-not-contain "tools:" (read "agents/coder.md")))
+    (should-contain "Read `<home>/roles/falsifier.md`" (read-file "agents/falsifier.md"))
+    (should-contain "\ntools: Read, Grep, Glob, Bash\n" (read-file "agents/falsifier.md"))
+    (should-contain "\ntools: [\"read\", \"search\", \"shell\"]\n" (read-file ".github/plugin/agents/spec-judge.agent.md"))
+    (should-contain "Read `<home>/roles/spec-judge.md`" (read-file "agents/spec-judge.md"))
+    (should-not-contain "tools:" (read-file "agents/coder.md")))
 
   (it "counts Unicode code points, not UTF-16 code units, for the description length"
     (should= 1 (adapters/code-point-count "😀"))
@@ -121,7 +121,7 @@
     (captured #(adapters/adapters []))
     (should-not (fs/exists? (fs/path *dir* "agents/specifier.md")))
     (should-not (fs/exists? (fs/path *dir* ".github/plugin/agents/specifier.agent.md")))
-    (should-contain "\nmodel: sonnet\n" (read "agents/coder.md"))
+    (should-contain "\nmodel: sonnet\n" (read-file "agents/coder.md"))
     (let [before (files)]
       (captured #(adapters/adapters []))
       (should= before (files))))

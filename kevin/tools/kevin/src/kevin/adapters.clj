@@ -80,7 +80,7 @@
           "description = \"" (toml-escape description) "\"\n"
           (vibe-model tier)
           (when read-only? (:vibe gate-tools))
-          "instructions = \"\"\"\n" (str body agents/vibe-trailer-instruction) "\"\"\"\n")}))
+          "instructions = \"\"\"\n" body agents/vibe-trailer-instruction "\"\"\"\n")}))
 
 ;; Agents rendered from the model in kevin.agents.
 
