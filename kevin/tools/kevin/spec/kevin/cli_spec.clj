@@ -6,6 +6,7 @@
             [kevin.convert :as convert]
             [kevin.repo-support :as support :refer [with-repo]]
             [kevin.installed :as installed]
+            [kevin.options :as options]
             [kevin.shell :as shell]
             [kevin.task :as task]))
 
@@ -162,11 +163,8 @@
           (should= 1 status)
           (should= before (:out (kevin "show" id)))))))
 
-  (it "resolves the id before the text check and keeps the state checks after it"
-    (let [id (:out (kevin "new" "Probe"))
-          {:keys [err status]} (kevin "ask" "--help")]
-      (should= "no task '--help'" err)
-      (should= 1 status)
+  (it "keeps the state checks after the text check"
+    (let [id (:out (kevin "new" "Probe"))]
       (let [{:keys [out status]} (kevin "reject" id "--help")]
         (should= (str/trim (usage-lines "reject")) out)
         (should= 0 status)
@@ -179,10 +177,106 @@
       (should-contain "ANSWERED" (:out (kevin "answer" id "see --gates")))
       (should= "new needs a title" (:err (kevin "new")))
       (should= "ask needs a question" (:err (kevin "ask" id)))
-      (should= "unknown role '--help' (see kevin/roles.conf)" (:err (kevin "next" "--help")))
-      (should= "unknown ls option '--help'" (:err (kevin "ls" "--help")))
-      (should= "no task '--help'" (:err (kevin "show" "--help")))
       (should-contain "usage: kevin <command>" (:out (kevin "--help"))))))
+
+(def ^:private core-commands
+  ["init" "new" "route" "gates" "ls" "show" "answer" "approve" "reject" "spec-verdict"
+   "finish" "next" "start" "handoff" "ask" "review" "roles" "routes" "stage"
+   "spec-revisions" "harvest" "dispatch" "run" "adapters" "agent" "check" "version"
+   "home" "commit-msg"])
+
+(defn- entries
+  "Every usage entry of command in the full usage, by the entry rule: a line
+  that starts with two spaces, the command and a space, and the lines right
+  after it that start with three or more spaces."
+  [command]
+  (let [lines (vec (str/split-lines (:out (kevin "--help"))))]
+    (->> (range (count lines))
+         (filter #(str/starts-with? (lines %) (str "  " command " ")))
+         (mapcat (fn [at] (cons (lines at) (take-while #(str/starts-with? % "   ") (subvec lines (inc at))))))
+         (str/join "\n"))))
+
+(defn- task-tree
+  "Everything help must leave as it was: the refs, the worktrees, the status
+  and the records of task id."
+  [id]
+  [(support/git support/*dir* "for-each-ref")
+   (support/git support/*dir* "worktree" "list")
+   (support/git support/*dir* "status" "--porcelain" "--ignored")
+   (:out (kevin "show" id))])
+
+(describe "command help"
+  (around [it] (with-repo it))
+
+  (it "prints each core command's usage entry, alone, for a help token in either help position"
+    (let [id (:out (kevin "new" "Probe"))
+          before (task-tree id)]
+      (doseq [command core-commands token ["--help" "-h"]
+              args [[token] [id token] ["nosuch" token]]]
+        (let [entry (entries (if (= "pipeline" command) "roles" command))]
+          (should-contain (str "  " command " ") entry)
+          (should= {:out (str/trim entry) :err "" :status 0}
+                   (dissoc (apply kevin command args) :result))))
+      (should= before (task-tree id))))
+
+  (it "prints the entry without trimming its first line"
+    (should= (str (str/join "\n" (str/split-lines (entries "show"))) "\n")
+             (with-out-str (cli/main ["show" "--help"]))))
+
+  (it "prints both gates entries for gates, and the roles entry for pipeline"
+    (should= (str/join "\n" ["gates <id> [<gates>]            print the task's gates, one per line, or change them"
+                             "  gates                           print the gate roles of roles.conf: the gates a task can choose"])
+             (:out (kevin "gates" "--help")))
+    (should= (:out (kevin "roles" "-h")) (:out (kevin "pipeline" "-h")))
+    (should= (str/trim (entries "roles")) (:out (kevin "pipeline" "x" "--help")))
+    (should= "" (entries "pipeline")))
+
+  (it "fails first for an unknown command, also when the project needs a newer runtime"
+    (spit (str support/*dir* "/kevin/project.md") "Minimum Kevin version: 99.0.0\n")
+    (should= {:out "" :err "unknown command 'nope' (try kevin --help)" :status 1}
+             (dissoc (kevin "nope" "--help") :result)))
+
+  (it "runs before the runtime check, the dispatch check and outside a git repository"
+    (spit (str support/*dir* "/kevin/project.md") "Minimum Kevin version: 99.0.0\n")
+    (should= 1 (:status (kevin "ls")))
+    (should= [0 (str/trim (entries "ls"))] ((juxt :status :out) (kevin "ls" "--help")))
+    (with-redefs [shell/kevin-env (fn [name default] (if (= "DISPATCHED" name) "coder" default))]
+      (should= [0 (str/trim (entries "approve"))] ((juxt :status :out) (kevin "approve" "x" "-h"))))
+    (with-redefs [shell/main-root (constantly nil)]
+      (should= [0 (str/trim (entries "start"))] ((juxt :status :out) (kevin "start" "--help")))))
+
+  (it "records nothing for handoff, review and start with a lone help token after the id"
+    (let [id (:out (kevin "new" "Probe"))
+          before (task-tree id)]
+      (doseq [command ["handoff" "review" "start" "adapters"]]
+        (should= 0 (:status (kevin command id "--help"))))
+      (should= before (task-tree id))))
+
+  (it "keeps a help token outside a help position as before"
+    (let [id (:out (kevin "new" "Probe"))]
+      (should-contain "ASKED" (:out (kevin "ask" id "why" "does" "--help" "fail")))
+      (should-contain "why does --help fail" (:out (kevin "show" id)))
+      (should-contain (str "TASK: " id) (:out (kevin "show" id "--help" "x")))
+      (should-contain "REVIEW:" (:out (kevin "review" id "-m" "--help")))
+      (should-contain "summary: --help" (:out (kevin "show" id)))))
+
+  (it "passes help tokens to the wrapper commands' own programs"
+    (let [bin (fs/path (installed/home) "bin")
+          out (str (fs/path support/*dir* "args"))
+          script (fs/path bin "kevin-cs")]
+      (fs/create-dirs bin)
+      (spit (str script) (str "#!/usr/bin/env bash\necho \"cs $*\" > '" out "'\n"))
+      (fs/set-posix-file-permissions script "rwxr-xr-x")
+      (doseq [args [["--help"] ["x" "-h"]]]
+        (should= 0 (:status (apply kevin "cs" args)))
+        (should= (str "cs " (str/join " " args) "\n") (slurp out))))
+    (should= {:out "" :status 1} (select-keys (kevin "tool" "x" "--help") [:out :status])))
+
+  (it "names both help positions and the wrapper exceptions in the usage header"
+    (let [header (str/join "\n" (take 6 (str/split-lines options/usage)))]
+      (should-contain "<command> <arg> --help" header)
+      (should-contain "tool" header)
+      (should-contain "cs|fs|vb|js|rb|java|cpp|mojo|rust|py|mistral" header))))
 
 (describe "main-with"
   (it "is 0 and prints nothing after a command that succeeds"

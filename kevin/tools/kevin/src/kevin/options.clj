@@ -7,7 +7,9 @@
 (def usage "usage: kevin <command> [args]
 
 <id> is a task's full id (slug-hex), its 7 hex digits, or a unique prefix.
-<command> --help or -h prints that command's own usage lines.
+<command> --help or -h, or <command> <arg> --help or -h, prints that command's own
+usage lines and does nothing else. tool and cs|fs|vb|js|rb|java|cpp|mojo|rust|py|mistral
+pass it to their own program instead.
 
 Operator commands
   init [--convert]                set up the project: kevin/project.md, the shared exclude
@@ -157,16 +159,23 @@ Environment
     text))
 
 (defn usage-entry
-  "The lines of the usage that document command: the line that starts with two
+  "The lines of the usage that document command: each line that starts with two
   spaces, the command and a space, plus every line right after it that starts
   with three or more spaces."
   [command]
-  (let [lines (str/split-lines usage)
-        at (some (fn [[i line]] (when (str/starts-with? line (str "  " command " ")) i))
-                 (map-indexed vector lines))]
-    (when at
-      (into [(nth lines at)]
-            (take-while #(str/starts-with? % "   ") (drop (inc at) lines))))))
+  (let [lines (vec (str/split-lines usage))]
+    (->> (range (count lines))
+         (filter #(str/starts-with? (lines %) (str "  " command " ")))
+         (mapcat (fn [at] (cons (lines at) (take-while #(str/starts-with? % "   ") (subvec lines (inc at)))))))))
+
+(def help-token? #{"--help" "-h"})
+
+(defn help-position?
+  "Whether args ask for the command's help: a help token as the first
+  argument, or as the second of exactly two."
+  [[first-arg & more :as args]]
+  (or (help-token? first-arg)
+      (and (= 2 (count args)) (help-token? (first more)))))
 
 (defn option-like
   "Guards a free text argument: exactly --help or -h prints command's entry of
@@ -174,7 +183,7 @@ Environment
   complaint as the refusal message."
   [command text complaint]
   (cond
-    (contains? #{"--help" "-h"} text) (do (run! println (usage-entry command)) true)
+    (help-token? text) (do (run! println (usage-entry command)) true)
     (str/starts-with? text "-") (shell/die complaint " that does not start with '-'")
     :else false))
 

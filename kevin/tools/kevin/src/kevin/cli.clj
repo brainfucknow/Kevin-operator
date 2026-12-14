@@ -86,16 +86,28 @@
         (when-let [refusal (runtime/project-refusal (slurp (str file)) (installed/version) (installed/home))]
           (shell/die refusal))))))
 
-(defn main [[command & args]]
-  (when-not (or (help? command) (#{"version" "home"} command))
-    (check-runtime!))
+(def ^:private help-names
+  "The command whose usage entry a command's help prints, when another."
+  {"pipeline" "roles"})
+
+(defn- run-command
+  "Runs a known command with args."
+  [command args]
   (cond
-    (help? command) (println options/usage)
     (subcommands command) (run-subcommand command args)
     (= "tool" command) (let [status (tool/main args)]
                          (when-not (zero? status) (shell/fail status nil)))
-    (commands command) ((commands command) (vec args))
-    :else (shell/die "unknown command '" command "' (try kevin --help)")))
+    :else ((commands command) (vec args))))
+
+(defn main [[command & args]]
+  (cond
+    (help? command) (println options/usage)
+    (not (or (subcommands command) (= "tool" command) (commands command)))
+    (shell/die "unknown command '" command "' (try kevin --help)")
+    (and (commands command) (options/help-position? args))
+    (run! println (options/usage-entry (help-names command command)))
+    :else (do (when-not (#{"version" "home"} command) (check-runtime!))
+              (run-command command args))))
 
 (defn -main [args]
   (System/exit (shell/main-with "kevin: " #(main args))))
