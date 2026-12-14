@@ -1195,10 +1195,7 @@ assert_eq "AC5 ask <id> ' --help ' exits 0" "$rc" "0"
 assert_eq "AC5 ask <id> ' --help ' prints the ask line" "$out" "$ask_entry"
 assert_eq "AC5 ask <id> ' --help ' appends no record" "$(kevin show "$opt")" "$show0"
 
-# AC6: the id resolves first; the text check precedes every state check
-rc=0; err="$(kevin ask --help 2>&1)" || rc=$?
-assert_eq "AC6 ask --help exits 1" "$rc" "1"
-assert_eq "AC6 ask --help fails id resolution" "$err" "kevin: no task '--help'"
+# AC6: the text check precedes every state check
 show0="$(kevin show "$opt")"
 rc=0; out="$(kevin reject "$opt" --help 2>"$scratch/err")" || rc=$?
 assert_eq "AC6 reject <id> --help on a task not awaiting approval exits 0" "$rc" "0"
@@ -1225,12 +1222,47 @@ for h in --help -h help; do
 done
 rc=0; out="$(kevin)" || rc=$?
 assert_match "AC7 bare kevin prints the full usage" "$out" '^usage: kevin <command> \[args\]$'
-rc=0; err="$(kevin next --help 2>&1)" || rc=$?
-assert_match "AC7 next --help keeps its refusal" "$err" "unknown role '--help'"
-rc=0; err="$(kevin ls --help 2>&1)" || rc=$?
-assert_eq "AC7 ls --help keeps its refusal" "$err" "kevin: unknown ls option '--help'"
-rc=0; err="$(kevin show --help 2>&1)" || rc=$?
-assert_eq "AC7 show --help keeps its refusal" "$err" "kevin: no task '--help'"
+
+# --help and -h for every core command (issue #146)
+core="init new route gates ls show answer approve reject spec-verdict finish next start handoff ask review
+roles pipeline routes stage spec-revisions harvest dispatch run adapters agent check version home commit-msg"
+# usage_entry <command>: the command's entries in kevin --help, by the usage-entry rule
+usage_entry() {
+  kevin --help | awk -v c="  $1 " 'index($0, c) == 1 { on = 1; print; next } on && /^   / { print; next } { on = 0 }'
+}
+state() { git for-each-ref; git worktree list; git status --porcelain --ignored; kevin show "$opt"; }
+state0="$(state)"
+for cmd in $core; do
+  entry="$(usage_entry "$([ "$cmd" = pipeline ] && echo roles || echo "$cmd")")"
+  [ -n "$entry" ] || fail "$cmd has a usage entry"
+  for tok in --help -h; do
+    for args in "$tok" "$opt $tok" "nosuch $tok"; do
+      rc=0; out="$(kevin "$cmd" $args 2>"$scratch/err")" || rc=$?
+      [ "$rc" = 0 ] && [ "$out" = "$entry" ] && [ ! -s "$scratch/err" ] \
+        || fail "$cmd $args prints its entry: rc=$rc out='$out' err='$(cat "$scratch/err")'"
+    done
+  done
+done
+pass "every core command prints its entry for a help token in either help position"
+assert_eq "help changes nothing" "$(state)" "$state0"
+assert_eq "gates help prints both gates entries" "$(kevin gates --help | cut -c1-8 | tr '\n' '|')" "  gates |  gates |"
+assert_eq "the usage does not list pipeline" "$(usage_entry pipeline)" ""
+rc=0; err="$(kevin nope --help 2>&1)" || rc=$?
+assert_eq "an unknown command fails before help" "$err rc=$rc" "kevin: unknown command 'nope' (try kevin --help) rc=1"
+assert_eq "help runs under KEVIN_DISPATCHED" "$(KEVIN_DISPATCHED=coder kevin approve "$opt" --help)" "$(usage_entry approve)"
+assert_eq "help runs outside a git repository" "$(cd "$scratch" && kevin show --help)" "$(usage_entry show)"
+cp kevin/project.md "$scratch/project.md"
+echo "Minimum Kevin version: 99.0.0" >> kevin/project.md
+assert_eq "help runs when the project needs a newer runtime" "$(kevin ls --help)" "$(usage_entry ls)"
+rc=0; err="$(kevin nope --help 2>&1)" || rc=$?
+assert_eq "an unknown command fails before the runtime check" "$err" "kevin: unknown command 'nope' (try kevin --help)"
+cp "$scratch/project.md" kevin/project.md
+assert_eq "kevin tool keeps its own help" "$(kevin tool --help | head -n 1)" "$(kevin tool help | head -n 1)"
+assert_match "a help token outside a help position stays text" "$(kevin ask "$opt" why does --help fail)" "waits for the operator"
+assert_match "the question keeps the token" "$(kevin show "$opt")" "why does --help fail"
+assert_match "show <id> --help x shows the task" "$(kevin show "$opt" --help x)" "^TASK: $opt$"
+assert_match "the header names both help positions" "$(kevin --help | head -n 6)" "<command> <arg> --help or -h"
+assert_match "the header names the wrapper exceptions" "$(kevin --help | head -n 6)" "tool and cs\|fs\|vb\|js\|rb\|java\|cpp\|mojo\|rust\|py\|mistral"
 
 if [ "$failures" -gt 0 ]; then echo "$failures failure(s)" >&2; exit 1; fi
 echo "all tests passed"
