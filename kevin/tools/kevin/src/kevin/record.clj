@@ -7,7 +7,7 @@
 
 (def ^:private slug-limit 30)
 
-(def ^:private bases
+(def ^:private letter-bases
   "Each letter of U+00C0..U+024F and U+1E00..U+1EFF that has a canonical
   decomposition, followed by the letter its decomposition starts with: the
   rest of the decomposition is combining marks, which slug drops."
@@ -35,7 +35,7 @@
    "ứuỪUừuỬUửuỮUữuỰUựuỲYỳyỴYỵyỶYỷyỸYỹy"))))
 
 (def ^:private folds
-  (merge bases {\å "aa" \ä "ae" \æ "ae" \ö "oe" \ø "oe"}))
+  (merge letter-bases {\å "aa" \ä "ae" \æ "ae" \ö "oe" \ø "oe"}))
 
 (defn slug
   "The title in lowercase ASCII, cut to at most 30 characters just before a -:

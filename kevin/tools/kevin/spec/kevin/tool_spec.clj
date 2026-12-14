@@ -203,6 +203,6 @@ moved          bb     github.com/x/aps      aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
   (context "require"
     (it "names a missing need, then reports a ready tool"
-      (should= [1 (str "MISSING: cloverage\nRun: kevin tool ensure cloverage\n") ""] (kevin-tool "require" "crap4clj"))
+      (should= [1 "MISSING: cloverage\nRun: kevin tool ensure cloverage\n" ""] (kevin-tool "require" "crap4clj"))
       (kevin-tool "ensure" "probe")
       (should= [0 (str "OK: probe " (wrapper "probe") "\n") ""] (kevin-tool "require" "probe")))))

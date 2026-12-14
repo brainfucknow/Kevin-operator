@@ -4,6 +4,7 @@
   and a separate scratch project repository."
   (:require [acceptance.support :as support :refer [check unescape]]
             [babashka.fs :as fs]
+            [babashka.process]
             [clj-yaml.core :as yaml]
             [clojure.string :as str]))
 

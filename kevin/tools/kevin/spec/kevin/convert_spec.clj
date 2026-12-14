@@ -15,7 +15,7 @@
 (def swarm-line
   "Follow kevin/README.md and kevin/roles/orchestrator.md when asked to swarm a feature; delegate subagent roles by name and keep all task bookkeeping in kevin/bin/kevin.")
 
-(defn- read [path] (slurp (str (fs/path *dir* path))))
+(defn- read-file [path] (slurp (str (fs/path *dir* path))))
 
 (defn- exists? [path] (fs/exists? (fs/path *dir* path)))
 
@@ -47,7 +47,7 @@
     (doseq [[role tier :as row] (config/rows "roles.conf")
             [path text] (adapters/agent-files role tier (agents/kind row)
                                               {:templates "legacy/"
-                                               :summary (agents/summary (read (str "kevin/roles/" role ".md")))})]
+                                               :summary (agents/summary (read-file (str "kevin/roles/" role ".md")))})]
       (write! path text)))
   (git *dir* "add" "-A")
   (git *dir* "commit" "-q" "-m" "Committed install"))
@@ -85,7 +85,7 @@
       (should-not (exists? "CLAUDE.md"))
       (should-not (exists? ".github/copilot-instructions.md"))
       (should-not (exists? "kevin/.gitignore"))
-      (should= "# Mine\nMinimum Kevin version: 0.2.0\n" (read "kevin/project.md"))
+      (should= "# Mine\nMinimum Kevin version: 0.2.0\n" (read-file "kevin/project.md"))
       (let [staged (git *dir* "diff" "--cached" "--name-status")]
         (git *dir* "add" "-A")
         (should= staged (git *dir* "diff" "--cached" "--name-status")))))
@@ -97,8 +97,8 @@
     (git *dir* "commit" "-q" "-m" "Own agents")
     (let [{:keys [status out]} (convert)]
       (should= 0 status)
-      (should= "my own coder\n" (read ".claude/agents/coder.md"))
-      (should= "my own helper\n" (read ".claude/agents/helper.md"))
+      (should= "my own coder\n" (read-file ".claude/agents/coder.md"))
+      (should= "my own helper\n" (read-file ".claude/agents/helper.md"))
       (should-contain "kevin: kept .claude/agents/coder.md; it is not Kevin's generated agent" out)
       (should-not-contain "helper" out)
       (should-not (exists? ".codex/agents/coder.toml"))))
@@ -112,7 +112,7 @@
     (should-not (exists? ".codex/agents/coder.toml")))
 
   (it "recognizes agents with other models and tools than the project's tiers give"
-    (write! ".claude/agents/coder.md" (str/replace (read ".claude/agents/coder.md") "model: opus" "model: haiku"))
+    (write! ".claude/agents/coder.md" (str/replace (read-file ".claude/agents/coder.md") "model: opus" "model: haiku"))
     (git *dir* "add" "-A")
     (git *dir* "commit" "-q" "-m" "Other model")
     (convert)
@@ -133,7 +133,7 @@
                       [path text] (binding [config/*root* *dir*]
                                     (adapters/agent-files role "strong" (if (= role "falsifier") :gate :spec-judge)
                                                           {:templates templates
-                                                           :summary (agents/summary (read (str "kevin/roles/" role ".md")))
+                                                           :summary (agents/summary (read-file (str "kevin/roles/" role ".md")))
                                                            :use use}))]
                   (do (write! path text) path))]
       (doall paths)
@@ -149,8 +149,8 @@
     (git *dir* "add" "-A")
     (git *dir* "commit" "-q" "-m" "Notes")
     (convert)
-    (should= "Project notes.\n" (read "AGENTS.md"))
-    (should= "Claude notes.\n@AGENTS.md\n" (read "CLAUDE.md")))
+    (should= "Project notes.\n" (read-file "AGENTS.md"))
+    (should= "Claude notes.\n@AGENTS.md\n" (read-file "CLAUDE.md")))
 
   (it "removes the old swarmforge line"
     (write! "AGENTS.md" "Follow swarmforge/README.md and swarmforge/roles/orchestrator.md when asked to swarm a feature; delegate subagent roles by name and keep all task bookkeeping in swarmforge/bin/sf.\n")
@@ -159,7 +159,7 @@
     (git *dir* "commit" "-q" "-m" "Old line")
     (convert)
     (should-not (exists? "AGENTS.md"))
-    (should= "Claude notes.\n" (read "CLAUDE.md")))
+    (should= "Claude notes.\n" (read-file "CLAUDE.md")))
 
   (it "rewrites the runtime paths in kept configuration other than tools.conf"
     (write! "kevin/verify.conf" (str "bash kevin/bin/kevin-cs test\nkevin/bin/kevin check\n"
@@ -175,7 +175,7 @@
                                      "X=bash kevin/bin/kevin-cs test\n"
                                      "run.sh kevin/bin/kevin check\n"
                                      "/bin/bash kevin/bin/kevin-cs test\n"))
-    (write! "kevin/tools.conf" (str (read "kevin/tools.conf") "# kevin/bin/kevin-cs\n"))
+    (write! "kevin/tools.conf" (str (read-file "kevin/tools.conf") "# kevin/bin/kevin-cs\n"))
     (git *dir* "add" "-A")
     (git *dir* "commit" "-q" "-m" "Verify")
     (let [{:keys [out]} (convert)]
@@ -192,9 +192,9 @@
                     "X=bash kevin cs test\n"
                     "run.sh kevin check\n"
                     "/bin/bash kevin cs test\n")
-               (read "kevin/verify.conf"))
+               (read-file "kevin/verify.conf"))
       (should-contain "kevin: rewrote kevin/verify.conf" out)
-      (should-contain "# kevin/bin/kevin-cs" (read "kevin/tools.conf"))
+      (should-contain "# kevin/bin/kevin-cs" (read-file "kevin/tools.conf"))
       (should-not-contain "tools.conf" out)
       (should= "" (git *dir* "diff" "--name-only" "--" "kevin/verify.conf"))))
 
@@ -213,4 +213,4 @@
           {:keys [status]} (convert)]
       (should= 0 status)
       (should= before (git *dir* "status" "--porcelain" "--untracked-files=all"))
-      (should= 1 (count (filter #{"Minimum Kevin version: 0.2.0"} (str/split-lines (read "kevin/project.md"))))))))
+      (should= 1 (count (filter #{"Minimum Kevin version: 0.2.0"} (str/split-lines (read-file "kevin/project.md"))))))))

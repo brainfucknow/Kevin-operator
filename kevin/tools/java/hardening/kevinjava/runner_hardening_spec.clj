@@ -1,5 +1,6 @@
 (ns kevinjava.runner-hardening-spec
   (:require [babashka.fs :as fs]
+            [clojure.string]
             [speclj.core :refer :all]
             [kevinjava.runner :as runner]
             [kevincore.shell :as shell]))

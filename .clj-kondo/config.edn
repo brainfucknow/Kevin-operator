@@ -1,0 +1,10 @@
+{:linters {:refer-all {:exclude [speclj.core]}}
+ :lint-as {speclj.core/around clojure.core/fn
+           speclj.core/around-all clojure.core/fn
+           speclj.core/with clojure.core/def
+           speclj.core/with! clojure.core/def
+           speclj.core/with-all clojure.core/def
+           speclj.core/with-all! clojure.core/def
+           babashka.fs/with-temp-dir clojure.core/let
+           property-support/defspec clojure.test/deftest
+           kevincore.core-test/with-repo clojure.core/let}}

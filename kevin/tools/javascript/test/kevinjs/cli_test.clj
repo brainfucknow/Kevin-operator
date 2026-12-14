@@ -18,7 +18,7 @@
   (apply p/shell {:dir *project* :out :string :err :string} "git" args))
 
 (defn- numbered [n]
-  (str (str/join (for [i (range 1 (inc n))] (str "// line " i "\n")))))
+  (str/join (for [i (range 1 (inc n))] (str "// line " i "\n"))))
 
 (defn- project-file [path]
   (str (fs/path *project* path)))

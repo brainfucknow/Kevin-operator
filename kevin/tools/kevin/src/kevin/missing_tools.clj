@@ -2,8 +2,7 @@
   "The missing-tool check of kevin handoff and kevin review, as plain values: which
   catalogue tools the Not-tested trailers of a role's commits name, which of
   them an answered question accepts, and the refusal lines."
-  (:require [clojure.string :as str]
-            [kevin.record :as record]))
+  (:require [kevin.record :as record]))
 
 (defn- position
   "The index where name first appears in text, ignoring case, bounded on each

@@ -1,6 +1,5 @@
 (ns kevincs.coverage-spec
   (:require [babashka.fs :as fs]
-            [clojure.string :as str]
             [kevincs.core-test :as support]
             [speclj.core :refer :all]))
 

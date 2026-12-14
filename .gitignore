@@ -13,3 +13,4 @@ __pycache__/
 *.py.orig
 *.py.rej
 .#*.py
+.clj-kondo/.cache/

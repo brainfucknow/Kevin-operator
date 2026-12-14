@@ -14,7 +14,7 @@
     (let [home (fs/create-dirs (fs/path *dir* "empty-home"))
           system (fs/path *dir* "system.gitconfig")
           _ (spit (str system) "[user]\n name = System Author\n email = system@example.test\n")
-          {:keys [exit out err]}
+          {:keys [exit out]}
           (process/shell {:dir *dir* :out :string :err :string :continue true}
             "bb" "--config" "/dev/null" "-cp" (str (fs/path checkout "test/acceptance/src"))
             "-e" (str "(require '[acceptance.support :as fixtures]) "

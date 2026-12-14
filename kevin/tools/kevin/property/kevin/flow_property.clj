@@ -162,14 +162,14 @@
 
 (describe "send-backs"
   (it "count the handoffs whose target comes before their sender on their own route"
-    (should (passes? (prop/for-all [[r records] routed-records
+    (should (passes? (prop/for-all [[_ records] routed-records
                                     later route]
                        (let [mixed (into records (map #(assoc % :route later) records))]
                          (= (count (filter sent-back? mixed))
                             (flow/send-backs mixed)))))))
 
   (it "ignore records that are not handoffs"
-    (should (passes? (prop/for-all [[r records] routed-records
+    (should (passes? (prop/for-all [[_ records] routed-records
                                     type (gen/elements ["question" "answer" "review" "changes-requested"])]
                        (zero? (flow/send-backs (mapv #(assoc % :record type) records))))))))
 

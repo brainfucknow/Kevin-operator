@@ -1,5 +1,6 @@
 (ns kevinpy.policy-property-spec
-  (:require [clojure.test.check :as tc]
+  (:require [clojure.string]
+            [clojure.test.check :as tc]
             [clojure.test.check.generators :as gen]
             [clojure.test.check.properties :as prop]
             [kevinpy.coverage :as coverage]

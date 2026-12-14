@@ -20,7 +20,7 @@
   "Whether a mutant configuration's YAML text sets the top-level usage key."
   [text]
   (let [config (yaml/parse-string text)]
-    (boolean (and (map? config) (contains? config :usage)))))
+    (and (map? config) (contains? config :usage))))
 
 (defn sets-usage?
   "Whether the caller's mutant arguments choose a usage, which kevin-rb leaves

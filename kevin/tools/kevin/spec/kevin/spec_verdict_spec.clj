@@ -1,7 +1,7 @@
 (ns kevin.spec-verdict-spec
   "kevin spec-verdict and kevin spec-revisions end to end in a throwaway repository."
   (:require [clojure.string :as str]
-            [speclj.core :refer [around describe it should should= should-contain should-not-contain]]
+            [speclj.core :refer [around describe it should= should-contain should-not-contain]]
             [kevin.repo-support :refer [*dir* captured git with-repo write-conf!]]
             [kevin.shell :as shell]
             [kevin.store :as store]

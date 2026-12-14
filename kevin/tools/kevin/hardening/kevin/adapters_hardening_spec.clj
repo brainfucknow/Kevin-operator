@@ -1,6 +1,9 @@
 (ns kevin.adapters-hardening-spec
-  (:require [speclj.core :refer [describe it around should= should-contain should-not-contain]]
+  (:require [babashka.fs :as fs]
+            [speclj.core :refer [describe it around should= should-contain should-not-contain]]
             [kevin.adapters :as adapters]
+            [kevin.agents :as agents]
+            [kevin.installed :as installed]
             [kevin.repo-support :refer [*dir* with-repo write-conf! write! captured]]))
 
 (def ^:private legacy {:templates "legacy/" :summary "Audits."})
@@ -39,3 +42,41 @@
     (write! ".claude-plugin/plugin.json" "{\"name\": \"kevin\", \"version\": \"0.3.0\"}\n")
     (write-conf! *dir* "roles.conf" "specifier frontier subagent\ncoder strong subagent\ncleaner fast session\n")
     (should= "specifier: frontier\ncoder: strong" (:out (captured #(adapters/adapters []))))))
+
+(defn- with-role-prompt [summary run-spec]
+  (let [home (str (fs/create-temp-dir {:prefix "kevin-home-"}))]
+    (try
+      (fs/create-dirs (fs/path home "roles"))
+      (spit (str (fs/path home "roles" "coder.md")) (str "# coder\n\n" summary "\n"))
+      (with-redefs [installed/home (constantly home)] (run-spec))
+      (finally (fs/delete-tree home)))))
+
+(defn- summary-for-description-length [length]
+  (let [base (count (agents/description "coder" :stage ""))]
+    (apply str (repeat (- length base) "x"))))
+
+(describe "kevin adapters in a checkout of another plugin"
+  (around [it] (with-repo it))
+
+  (it "writes no plugin agents when the plugin manifest names another plugin"
+    (write! ".claude-plugin/plugin.json" "{\"name\": \"other\"}\n")
+    (write-conf! *dir* "roles.conf" "specifier frontier session\ncoder strong subagent\ncleaner fast session\n")
+    (with-role-prompt "Writes." #(adapters/adapters []))
+    (should= false (fs/exists? (fs/path *dir* "agents")))))
+
+(describe "kevin adapters description limit"
+  (around [it] (with-repo it))
+
+  (it "accepts a description of exactly the Vibe maximum"
+    (write! ".claude-plugin/plugin.json" "{\"name\": \"kevin\"}\n")
+    (write-conf! *dir* "roles.conf" "specifier frontier session\ncoder strong subagent\ncleaner fast session\n")
+    (let [outcome (with-role-prompt (summary-for-description-length adapters/max-description)
+                    #(captured (fn [] (adapters/adapters []))))]
+      (should= 0 (:status outcome))))
+
+  (it "refuses a description one character over the Vibe maximum"
+    (write! ".claude-plugin/plugin.json" "{\"name\": \"kevin\"}\n")
+    (write-conf! *dir* "roles.conf" "specifier frontier session\ncoder strong subagent\ncleaner fast session\n")
+    (let [outcome (with-role-prompt (summary-for-description-length (inc adapters/max-description))
+                    #(captured (fn [] (adapters/adapters []))))]
+      (should= 1 (:status outcome)))))
