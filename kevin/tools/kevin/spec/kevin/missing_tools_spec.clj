@@ -25,6 +25,10 @@
                ["Not-Tested: again dry4clj" "not-tested: CRAP: crap4clj" "Constraint: clj-mutate later"]
                ["Not-tested: resize: speclj cannot fake SIGWINCH"]]))))
 
+(describe "named-in-commits trailer key"
+  (it "reads only the value of a Not-tested trailer, not its key"
+    (should= [] (missing-tools/named-in-commits ["not-tested"] [["Not-tested: nothing"]]))))
+
 (defn- question [text] {:record "question" :from "coder" :text text})
 
 (def answer {:record "answer" :from "operator" :text "ok"})
@@ -37,6 +41,14 @@
 
   (it "does not accept a question with no answer after it"
     (should= #{} (missing-tools/accepted ["dry4clj"] [{:record "created"} answer (question "dry4clj?")])))
+
+  (it "does not accept an answer from a role other than the operator"
+    (should= #{} (missing-tools/accepted ["dry4clj"]
+                                         [{:record "created"} (question "dry4clj?") {:record "answer" :from "coder" :text "ok"}])))
+
+  (it "does not accept an operator record that is not an answer"
+    (should= #{} (missing-tools/accepted ["dry4clj"]
+                                         [{:record "created"} (question "dry4clj?") {:record "review" :from "operator" :text "ok"}])))
 
   (it "does not count questions before the newest created, review or handoff record"
     (should= #{} (missing-tools/accepted ["dry4clj"]
