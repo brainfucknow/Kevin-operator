@@ -28,12 +28,7 @@ clj_kondo="$(clj_kondo_install "$main/.kevin" \
   https://github.com/clj-kondo/clj-kondo/releases/download \
   "$CLJ_KONDO_VERSION" "$platform" "$(clj_kondo_pinned_sha256 "$platform")")"
 
-speclj="$(bb --config kevin/tools/kevin/bb.edn print-deps --format classpath 2>/dev/null |
-  tr ':' '\n' | grep -E '/speclj-[^/]*\.jar$' | head -1)" || true
-if [ -z "$speclj" ] || [ ! -f "$speclj" ]; then
-  echo "lint: the speclj JAR could not be resolved from kevin/tools/kevin/bb.edn" >&2
-  exit 1
-fi
+speclj="$(clj_kondo_speclj_jar kevin/tools/kevin/bb.edn)"
 if ! analysis="$("$clj_kondo" --lint "$speclj" --dependencies --parallel 2>&1)"; then
   echo "$analysis" >&2
   echo "lint: clj-kondo could not analyze $speclj" >&2

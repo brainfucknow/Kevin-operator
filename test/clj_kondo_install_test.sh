@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Behavioral tests for the clj-kondo install in test/clj_kondo.sh. A fake curl
-# serves stub release archives from a local directory; nothing uses the network.
+# Behavioral tests for test/clj_kondo.sh: the clj-kondo install and the speclj
+# JAR lookup. A fake curl serves stub release archives from a local directory
+# and a fake bb prints a stub classpath; nothing uses the network.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -98,6 +99,53 @@ before="$(downloads)"
 install 1.0.0 linux-amd64 "$repinned"
 assert_eq "a new digest for the same version downloads again" "$(downloads)" "$((before + 1))"
 assert_match "a new digest for the same version installs at its own path" "$out" "1\.0\.0-$repinned/clj-kondo$"
+
+# fake_bb <stdout> <stderr> <status>: puts a bb on PATH that logs its arguments,
+# prints the given output and error output, and exits with the given status.
+fake_bb() {
+  printf '%s' "$1" >"$scratch/bb.out"
+  printf '%s' "$2" >"$scratch/bb.err"
+  cat >"$scratch/fakebin/bb" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >'$scratch/bb.args'
+cat '$scratch/bb.out'
+cat '$scratch/bb.err' >&2
+exit $3
+EOF
+  chmod +x "$scratch/fakebin/bb"
+}
+
+# speclj_jar <bb-config>: runs the speclj JAR lookup and sets status, out and err.
+speclj_jar() {
+  status=0
+  (clj_kondo_speclj_jar "$1") >"$scratch/out" 2>"$scratch/err" || status=$?
+  out="$(cat "$scratch/out")"; err="$(cat "$scratch/err")"
+}
+
+jar="$scratch/m2/speclj/speclj/3.12.2/speclj-3.12.2.jar"
+mkdir -p "$(dirname "$jar")"
+: >"$jar"
+fake_bb "/src:$scratch/m2/org/clojure/clojure/1.12.5/clojure-1.12.5.jar:$jar:/other.jar" "" 0
+speclj_jar some/bb.edn
+assert_eq "a resolved classpath yields the speclj JAR" "$status:$out" "0:$jar"
+assert_match "the lookup resolves the named bb.edn" "$(cat "$scratch/bb.args")" "^--config some/bb\.edn "
+
+failed="Error building classpath. Could not transfer artifact speclj:speclj:jar:3.12.2 from/to clojars: status code: 429"
+fake_bb "" "$failed" 1
+speclj_jar some/bb.edn
+assert_eq "a failed resolution fails" "$status" "1"
+assert_match "a failed resolution shows Babashka's error output" "$err" "status code: 429"
+assert_match "a failed resolution names the bb.edn" "$err" "some/bb\.edn"
+assert_eq "a failed resolution prints no JAR" "$out" ""
+
+fake_bb "/src:/other.jar" "" 0
+speclj_jar some/bb.edn
+assert_eq "a classpath without speclj fails" "$status:$out" "1:"
+assert_match "a classpath without speclj says so" "$err" "speclj"
+
+fake_bb "/src:$scratch/m2/speclj/speclj/9.9.9/speclj-9.9.9.jar" "" 0
+speclj_jar some/bb.edn
+assert_eq "a speclj JAR that is not on disk fails" "$status:$out" "1:"
 
 echo
 if [ "$failures" -eq 0 ]; then echo "all clj-kondo install tests passed"; else echo "$failures failure(s)" >&2; exit 1; fi

@@ -1,5 +1,6 @@
-# Functions that install a pinned clj-kondo release binary. Sourced by
-# test/lint.sh, which holds the pin, and by test/clj_kondo_install_test.sh.
+# Functions that install a pinned clj-kondo release binary and find the speclj
+# JAR it analyzes. Sourced by test/lint.sh, which holds the pin, and by
+# test/clj_kondo_install_test.sh.
 
 # clj_kondo_platform <kernel> <machine>: prints the release platform for
 # `uname -s` and `uname -m`, or fails and names the platform.
@@ -64,4 +65,23 @@ clj_kondo_install() {
   mv -f "$tmp/clj-kondo" "$dir/clj-kondo"
   rm -rf "$tmp"
   echo "$dir/clj-kondo"
+}
+
+# clj_kondo_speclj_jar <bb-config>: prints the speclj JAR on the classpath of
+# <bb-config>. Resolves only the config's own deps, as `bb --config <bb-config>
+# -e nil` does, so a run of .github/scripts/warm-deps.sh leaves nothing to
+# download. On a failed resolution Babashka's error output reaches stderr.
+clj_kondo_speclj_jar() {
+  local config="$1" classpath jar
+  if ! classpath="$(bb --config "$config" -e \
+    "(require 'babashka.classpath) (print (babashka.classpath/get-classpath))")"; then
+    echo "lint: the classpath of $config could not be resolved" >&2
+    return 1
+  fi
+  jar="$(tr ':' '\n' <<<"$classpath" | grep -E '/speclj-[^/]*\.jar$' | head -1)" || true
+  if [ -z "$jar" ] || [ ! -f "$jar" ]; then
+    echo "lint: the speclj JAR is not on the classpath of $config" >&2
+    return 1
+  fi
+  echo "$jar"
 }
