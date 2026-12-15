@@ -164,11 +164,11 @@
           (should= before (:out (kevin "show" id)))))))
 
   (it "keeps the state checks after the text check"
-    (let [id (:out (kevin "new" "Probe"))]
-      (let [{:keys [out status]} (kevin "reject" id "--help")]
-        (should= (str/trim (usage-lines "reject")) out)
-        (should= 0 status)
-        (should= (option-refusals "reject") (:err (kevin "reject" id "-x"))))))
+    (let [id (:out (kevin "new" "Probe"))
+          {:keys [out status]} (kevin "reject" id "--help")]
+      (should= (str/trim (usage-lines "reject")) out)
+      (should= 0 status)
+      (should= (option-refusals "reject") (:err (kevin "reject" id "-x")))))
 
   (it "keeps the unchanged behavior around the new checks"
     (let [id (:out (kevin "new" "Real title"))]
