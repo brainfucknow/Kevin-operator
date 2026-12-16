@@ -1,6 +1,6 @@
 ---
 name: build
-description: "Kevin build role. Builds the approved criteria slice by slice, with cleanup, structure and mutation work, until `kevin check` passes. Use for a task whose stage is build."
+description: "Kevin build role. Builds the approved criteria slice by slice, with tests, cleanup, structure and mutation work, until `kevin check` passes. Use for a task whose stage is build."
 model: opus
 ---
 

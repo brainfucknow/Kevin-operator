@@ -116,7 +116,8 @@
 (defn plugin-copy
   "A scratch copy of this checkout's Kevin plugin at dir: install.sh, kevin/
   and .claude-plugin/, the files git tracks or does not ignore, with version
-  in its plugin manifest. Returns dir."
+  in its plugin manifest, and the test catalogue of test/catalogue over its
+  kevin/: more stages, routes and flags than the shipped one. Returns dir."
   [dir version]
   (doseq [path (str/split-lines (must checkout "git" "ls-files" "--cached" "--others" "--exclude-standard"
                                       "--" "install.sh" "kevin" ".claude-plugin"))
@@ -124,6 +125,7 @@
           :when (fs/exists? from)]
     (fs/create-dirs (fs/parent (fs/path dir path)))
     (fs/copy from (fs/path dir path) {:replace-existing true :copy-attributes true}))
+  (fs/copy-tree (fs/path checkout "test" "catalogue") (fs/path dir "kevin") {:replace-existing true})
   (let [manifest (str (fs/path dir ".claude-plugin" "plugin.json"))]
     (spit manifest (str/replace (slurp manifest) #"\"version\": \"[^\"]*\"" (str "\"version\": \"" version "\""))))
   (str dir))

@@ -74,8 +74,8 @@ backend, and no line for one that carries nothing.
 including evidence, from role commits on the task's first-parent history:
 
 ```text
-LORE: 3e1f0a2 coder Constraint: keep the byline format
-LORE: 3e1f0a2 coder Rejected: byline as a trailer | breaks old commits
+LORE: 3e1f0a2 build Constraint: keep the byline format
+LORE: 3e1f0a2 build Rejected: byline as a trailer | breaks old commits
 ```
 
 Lines appear oldest commit first, then trailer order. Base-branch merges add

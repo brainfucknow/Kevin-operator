@@ -45,7 +45,7 @@
                                                                "GIT_CONFIG_KEY_0" "core.commentChar"
                                                                "GIT_CONFIG_VALUE_0" ";"})
                                          cmd)))]
-        (hook/commit-msg ["qa" file]))
-      (should (re-matches #"Fix\n\nBy qa\.\n\nLore-id: [0-9a-f]{8}\nTested: x\n\n; Please enter the commit message\.\n"
+        (hook/commit-msg ["build" file]))
+      (should (re-matches #"Fix\n\nBy build\.\n\nLore-id: [0-9a-f]{8}\nTested: x\n\n; Please enter the commit message\.\n"
                           (slurp file)))
       (fs/delete-tree repo))))

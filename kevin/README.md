@@ -9,7 +9,7 @@ this repository.
 | File | Purpose |
 |---|---|
 | `roles.conf` | The role catalogue in canonical order, each with a model tier. All run as subagents unless marked `session`. |
-| `routes.conf` | Named routes: which roles a task visits. `feature` is the default. |
+| `routes.conf` | Named routes: which roles a task visits. `loop` is the default. |
 | `tiers.conf` | Model per tier per harness. |
 | `tools.conf` | The constitution tools and the commits they are pinned at. |
 | `checks.conf` | This repository's own checks, not a default for other projects. |
@@ -61,11 +61,10 @@ project with an old committed install into this layout.
 Start a task from the harness with `/swarm <feature request>`, or by hand:
 
 ```sh
-kevin new "Add login" -m "Users log in with email and password." --route feature   # prints the id
+kevin new "Add login" -m "Users log in with email and password." --route loop   # prints the id
 kevin start <id>      # worktree and task text, run by the role that owns the stage
 kevin review <id>     # specifier stops for approval
-kevin route <id> spec-code-qa   # operator narrows the route at the gate
-kevin new "Spike: can X do Y?" -m "..." --route spike   # coder answers, qa checks; never merged
+kevin route <id> specifier,build   # operator narrows the route at the gate
 kevin approve <id>    # operator; moves the task to the next role on the route
 kevin gates <id> falsifier   # operator turns the falsifier on for the task
 kevin ls              # id, stage, needs, route, gates, title
@@ -156,25 +155,11 @@ Catalogue settings:
   `kevin check <id>` passed for the files of the commit handed off. A gate or
   a spec-judge cannot have it.
 
-Optional reviewers keep the usual approval and handoff flow. The `feature`
-route includes the security reviewer; drop it per task with `kevin route`:
-
-| Role | When to include it | Position |
-|---|---|---|
-| [Architecture design reviewer](roles/architecture-design-reviewer.md) | Migrations, public APIs, major dependency changes. | After specification approval, before coding; architect still reviews implementation. |
-| [Security reviewer](roles/security-reviewer.md) | Authentication, authorization, secrets, untrusted input, external execution. | After hardener, before QA; hardener retains mutation and quality gates. |
-| [Pull request reviewer](roles/pr-reviewer.md) | The online review bots are out of credits. Say "review pull request #<N>" on its head branch, or add the role to a task's route. | Alone, or before QA. It reports findings and changes no code; it sends obvious findings back to the coder. |
-
-```sh
-kevin new "Migrate public API" -m "..." --route specifier,architecture-design-reviewer,coder,architect,qa
-kevin route <id> specifier,coder,cleaner,architect,hardener,qa
-```
-
 ## Checks
 
 The `loop` route is `specifier,build,diff-review`; `loop-code` leaves out the
-specifier. [build](roles/build.md) does the work of the coder, cleaner,
-architect and hardener stages in one step. [diff-review](roles/diff-review.md)
+specifier. [build](roles/build.md) implements, cleans up, corrects structure
+and runs the quality tools in one step. [diff-review](roles/diff-review.md)
 reviews the finished diff once in a fresh context and sends work back at most
 twice.
 

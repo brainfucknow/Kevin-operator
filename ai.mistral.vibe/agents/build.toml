@@ -1,7 +1,7 @@
 schema_version = 1
 agent_type = "subagent"
 display_name = "Build"
-description = "Kevin build role. Builds the approved criteria slice by slice, with cleanup, structure and mutation work, until `kevin check` passes. Use for a task whose stage is build."
+description = "Kevin build role. Builds the approved criteria slice by slice, with tests, cleanup, structure and mutation work, until `kevin check` passes. Use for a task whose stage is build."
 active_model = "mistral-medium-latest"
 instructions = """
 You are the Kevin `build` role.

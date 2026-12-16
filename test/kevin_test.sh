@@ -35,9 +35,15 @@ git config --global init.defaultBranch main
 # A copy of this checkout's kevin/ without verify.conf, whose commands
 # (this script among them) must not run on every kevin finish in the scratch repo,
 # and of the plugin manifest that holds the runtime version.
-copy_kevin() {
+copy_shipped_kevin() {
   rm -rf "$1/kevin" "$1/.claude-plugin" && cp -R "$HERE/kevin" "$1/kevin" && rm -f "$1/kevin/verify.conf" \
     && cp -R "$HERE/.claude-plugin" "$1/.claude-plugin"
+}
+
+# That copy with the test catalogue over it: more stages, routes and flags
+# than the shipped catalogue has, for the tests of routes and flags.
+copy_kevin() {
+  copy_shipped_kevin "$1" && cp -R "$HERE/test/catalogue/." "$1/kevin/"
 }
 
 repo="$scratch/project"
@@ -440,7 +446,7 @@ sed -i 's/^coder     strong   subagent$/coder strong subagent audit/' kevin/role
 set +e; out="$(kevin check 2>&1)"; rc=$?; set -e
 assert_eq "check refuses the audit flag" "$rc" "1"
 assert_match "check names the audit flag as unknown" "$out" "^CHECK: roles.conf: 'coder' has unknown flag 'audit' \(only optional, gate, spec-judge, send-back, checked\)$"
-cp "$HERE/kevin/roles.conf" kevin/roles.conf
+cp "$HERE/test/catalogue/roles.conf" kevin/roles.conf
 assert_match "check accepts roles.conf without the flag" "$(kevin check)" "^CHECK: ok"
 id5="$(kevin new "First handoff" -m "x" --route "coder,qa")"
 kevin start "$id5" >/dev/null
@@ -503,7 +509,7 @@ assert_eq "show prints no refusal count on the review" "$(kevin show "$id7" | gr
 assert_match "approval hands the review on" "$(kevin approve "$id7")" "^HANDOFF: $id7 specifier -> coder"
 sed -i 's/^coder     strong   subagent$/coder strong subagent bogus/' kevin/roles.conf
 assert_fails "check rejects an unknown role flag" kevin check
-cp "$HERE/kevin/roles.conf" kevin/roles.conf
+cp "$HERE/test/catalogue/roles.conf" kevin/roles.conf
 
 # without routes.conf the route is the whole catalogue
 rm kevin/routes.conf
@@ -545,14 +551,19 @@ assert_eq "adapters write no agent in a project that changes nothing" "$(ls -A "
 # committed plugin agents are current
 work="$(mktemp -d "$scratch/adapters.XXXX")"
 mkdir -p "$work/.github/plugin" && cp -R "$HERE/agents" "$HERE/ai.mistral.vibe" "$work/" && cp -R "$HERE/.github/plugin/agents" "$work/.github/plugin/" \
-  && copy_kevin "$work"
+  && copy_shipped_kevin "$work"
 (cd "$work" && git init -q . && git add -A && git commit -q -m seed && ./kevin/bin/kevin adapters >/dev/null && git add -A && git diff --cached --quiet) \
   && pass "committed plugin agents match kevin adapters" \
   || fail "committed plugin agents are stale; run kevin adapters"
 
 # configuration check
 copy_kevin .
-assert_match "check passes on the shipped configuration" "$(kevin check)" "^CHECK: ok \(11 roles, 9 routes\)$"
+assert_match "check passes on the test catalogue" "$(kevin check)" "^CHECK: ok \(11 roles, 9 routes\)$"
+copy_shipped_kevin .
+assert_match "check passes on the shipped configuration" "$(kevin check)" "^CHECK: ok \(3 roles, 2 routes\)$"
+assert_eq "the shipped routes are the loop routes" "$(kevin routes | paste -sd ' ' -)" "loop       specifier,build,diff-review loop-code  build,diff-review"
+assert_eq "the shipped default route is the catalogue" "$(kevin new "Shipped default" -m x | xargs kevin route)" "specifier,build,diff-review"
+copy_kevin .
 assert_eq "the shipped configuration has the falsifier gate" "$(kevin gates)" "falsifier"
 check_fails() {
   local name="$1" expected="$2" out

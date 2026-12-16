@@ -11,23 +11,19 @@ You are the orchestrator. You run in the operator's chat session. You do bookkee
 
 ## Starting A Task
 1. Pick the route. Take the first rule that matches:
-   - `spike`: the operator asks for a spike and the request is one technical question. If the operator asks for a spike and the request is not one technical question, propose the question or the `specifier` route, and wait for the operator before `kevin new`.
    - `specifier` (an explicit route): a product question, or a specification with no build.
-   - `bugfix`: a defect with a known cause. `refactor`: cleanup with no behavior change. `harden`: "make it robust".
-   - `loop`: the operator asks for the loop route. `loop-code`: the operator asks for it and the request names the exact behavior and how to check it. Follow [Loop Routes](#loop-routes).
-   - `feature`: every other request to build.
+   - `loop`: every request to build.
 
    Any subset of the catalogue in canonical order is also a route. When the request matches no rule, ask the operator.
-   - Start no spike and no shorter route on your own. Before `kevin new` you may suggest one; then wait for the operator to choose. Suggest `spike` when the request is a technical question, or a build that rests on an unsettled technical fact. Only when the first matching rule is `feature`, suggest `code-qa` when the request names the exact behavior and how to check it, or `spec-code-qa` when it names one behavior but not how to check it.
-   - A task is a spike when its title starts with `Spike:`. Create every spike with `kevin new "Spike: <the question>" -m "<request>" --route spike`. Give that prefix to no other task, and never change a spike's route. A `coder,qa` task without the prefix is an ordinary task. A spike has no specifier stage, so no specification gate runs.
+   - Start no shorter route on your own. Before `kevin new` you may suggest `loop-code` when the request names the exact behavior and how to check it; then wait for the operator to choose.
 2. Create the task: `kevin new "<title>" -m "<request>" --route <route>`. Use the operator's words for the body. Print the title, the id and the route.
    - When the request names a pull request review finding, a CI failure or an earlier task, add `--fixes` with the task id when the request names a task, else the quoted pull request (`'#<number>'`).
    - Add one `--found-by` value: `pr-review` for a pull request review finding; `ci` for a CI failure; `operator` for any other defect the operator names. When a later swarm task found the defect, leave `--found-by` off, also when the operator relays it. The operator relaying a pull request review finding still gives `pr-review`.
    - Leave both options off when the request names no task and no pull request.
    - Add `--gates <gates>` when the operator chose gates for this task or for the session. A session choice goes on every later `kevin new` until the operator changes it. Without such words, leave `--gates` off; the task then has gates `none`.
-   - When the route has `specifier` and `kevin gates` prints a role, print the chain and the choice. In brackets, put what runs only when chosen: the gate roles, then the spec-judge of `roles.conf` when it has one. Example, route `specifier,coder,qa`, gates none:
+   - When the route has `specifier` and `kevin gates` prints a role, print the chain and the choice. In brackets, put what runs only when chosen: the gate roles, then the spec-judge of `roles.conf` when it has one. Example, route `specifier,build,diff-review`, gates none:
      ```
-     specifier -> [falsifier -> spec-judge] -> coder -> qa
+     specifier -> [falsifier -> spec-judge] -> build -> diff-review
      gates: none. Say "run the falsifier" to turn it on.
      ```
      With gates chosen, the second line is `gates: <gates>`. When the request is large or leaves much open, you may add one line that suggests the falsifier, with its reason. Do not wait for an answer, and do not turn the gates on yourself.
@@ -70,59 +66,24 @@ You are the orchestrator. You run in the operator's chat session. You do bookkee
 - The operator may change the gates at any stop for approval. Record the change with `kevin gates <id> <gates>` before anything else. Never run it without the operator's words.
   - Turned on while a spec revision waits: run the gates and then the spec-judge on that spec revision, as above, also when you already showed it without reports.
   - Turned off: later spec revisions run no gate. Reports already shown for the waiting spec revision stay valid; `--rejected` on `kevin approve` and the reason of `kevin reject` still carry their findings.
-- On "approve": `kevin approve <id>`, which records the approval and hands the task to the next role on its route; dispatch that role. Add one `--rejected "<finding> | <reason>"` for each finding of this spec revision's gate reports that the operator approves over (did not send back), at any severity. `<finding>` is the finding's first line, `<DEFECT|PREMISE>, <SEVERITY>: <claim>`. `<reason>` is the operator's words, or `accepted by the operator at the gate` when they gave none; join their lines with spaces and write ` / ` for any ` | ` in them.
+- On "approve": `kevin approve <id>`, which records the approval and hands the task to the next role on its route. Then push `swarm/<id>` and open a draft pull request into the base branch, or ask the operator to. Then dispatch that role. Add one `--rejected "<finding> | <reason>"` for each finding of this spec revision's gate reports that the operator approves over (did not send back), at any severity. `<finding>` is the finding's first line, `<DEFECT|PREMISE>, <SEVERITY>: <claim>`. `<reason>` is the operator's words, or `accepted by the operator at the gate` when they gave none; join their lines with spaces and write ` / ` for any ` | ` in them.
 - On change requests: `kevin reject <id> "<reason>"` and resume the specifier. The reason carries the operator's words and every finding of this spec revision's gate reports, at every severity, both verbatim, and says which findings are sent back (all, when the operator names none). When the operator adopts an option you offered, quote it as `Operator chose: <option text>`; it is their decision. A reason never carries a design or fix of your own.
 
 ## Finishing
-- When `kevin stage <id>` prints `done` and the task is not a spike, the task reaches the base branch through a pull request from `swarm/<id>`:
+- `kevin check <id>` is a role command. Do not run it to move a task on.
+- When `diff-review` sends the task back, dispatch `build` again. Do not send a task back yourself.
+- When `kevin stage <id>` prints `done`, the task reaches the base branch through a pull request from `swarm/<id>`:
   1. Push `swarm/<id>` when the session has remote access. Otherwise ask the operator to push it.
-  2. Open a pull request from `swarm/<id>` into the base branch, or ask the operator to open it.
+  2. Open a pull request from `swarm/<id>` into the base branch, or mark the draft ready, or ask the operator to. Put the `FINDING` directives of the newest diff-review commit in its description, verbatim.
   3. Report the pull request and ask the operator for the next feature. A human merges it with a merge commit.
   4. After the merge, pull the base branch into the main checkout and run `kevin finish <id>`. It verifies HEAD and removes the worktree and the branch; it writes no commit.
 - `kevin finish` refuses a protected branch: main, master, develop, release and the repository's default branch. Never pass `--into` a protected branch. On any other branch it merges the task as before.
 - Resolve a conflict with the base on the task branch, through the pull request, not in the main checkout.
-- When a spike reaches `done`, do not run `kevin finish`. The branch and worktree stay; `kevin ls` lists the task at `done`. Show the operator the answer, the verdict and the branch name, and ask whether to start a follow-up task. Never resume a spike at `done`; a new question is a new spike.
-- A follow-up task is a new task. It may rely on a spike only when the spike is at `done` and `kevin show <spike id>` gives a last handoff summary, from qa, that starts `Confirmed:`. Put the operator's words, the spike's task id and the answer line in its body. When the confirmed findings settle the design, suggest `code-qa` or `spec-code-qa` for it; the operator chooses.
-
-## Loop Routes
-A loop route has the `build` and `diff-review` stages. Start one only on the operator's words.
-- When the route has `specifier`, say which gates run as for any route. After `kevin approve`, push `swarm/<id>` and open a draft pull request into the base branch, or ask the operator to. The build step pushes each slice that passed `kevin check`.
-- `kevin check <id>` is a role command. Do not run it to move a task on.
-- When `diff-review` sends the task back, dispatch `build` again. Do not send a task back yourself.
-- At `done`, put the `FINDING` directives of the newest diff-review commit in the pull request description, mark the pull request ready, and continue with [Finishing](#finishing) step 3.
+- When a pull request review or a CI run finds a defect after the task left the swarm, start a new task for it under Starting A Task, with `--fixes` and `--found-by`.
 
 ## Several Tasks
 - Each task has its own branch and worktree, so tasks can be in flight at once. Dispatch at most one agent per task at a time. Report `kevin ls` when the operator asks for status.
 - In chat, in status tables, and in commit messages and PR descriptions, name a task by its title. Its id may follow in parentheses, never stand in for the title.
-
-## Pull Request Review
-- On "review pull request #<N>":
-  - `kevin new` makes the review task's branch at the main checkout's HEAD, so put the main checkout on the pull request's head branch first. When the head branch is a task branch `swarm/<id>` that is still checked out in `.worktrees/<id>`, git refuses that branch in the main checkout. Free it with a temp ref; do not remove or detach the task worktree:
-    ```sh
-    git fetch origin swarm/<id>:refs/heads/pr-<N>-head
-    git checkout pr-<N>-head
-    ```
-    When the head branch is not a task branch, check it out directly. When the head branch is unknown, ask the operator.
-  - `<base>` is the branch the operator names, else the pull request's base when the harness can read the pull request. Otherwise ask the operator.
-  - Run `kevin new "Review pull request #<N>" -m "Review pull request #<N> against <base>." --route pr-reviewer` and dispatch pr-reviewer. The pr-reviewer reads the diff in its own task worktree, so the main checkout only seeds the review branch.
-  - After `kevin new`, return the main checkout to `<base>` and delete the temp ref:
-    ```sh
-    git checkout <base>
-    git branch -D pr-<N>-head
-    ```
-- When the stage is `done`:
-  - Finish the review task onto the pull request's head branch, so its findings stay there for follow-up tasks. When the head branch is a task branch `swarm/<head id>` checked out in `.worktrees/<head id>`, that worktree must be clean; detach it first with `git -C .worktrees/<head id> checkout --detach`. Then:
-    ```sh
-    git checkout <head branch>
-    kevin finish <id>
-    git checkout <base>
-    ```
-    Check the task worktree out again with `git -C .worktrees/<head id> checkout swarm/<head id>`, and push the head branch. The review task stays unknown on the base until that pull request merges.
-  - Show every `FINDING` trailer from `kevin show <id>` in chat, verbatim. If the review commit changes a file, tell the operator.
-  - Treat an OBVIOUS finding as DECIDE when its `Contract:` or `Evidence:` is `none`, or its `Fix:` lists options.
-  - For each OBVIOUS finding, do not ask. Run `kevin new "<defect>" -m "Fix this defect, found by the review of pull request #<N>: <the finding, verbatim>" --route coder,qa --fixes '#<N>' --found-by pr-review`. Run that task to done and finish it.
-  - For the DECIDE findings, ask the operator which to fix. Start a task for each one named under Starting A Task, with `--fixes '#<N>' --found-by pr-review`.
-- Stage mode: put pr-reviewer on a task's route before qa, with `kevin new --route` or `kevin route`. When pr-reviewer sends the task back to the coder, dispatch the coder as after any handoff. Do not finish the task while a finding to fix is open, unless the operator's answer accepts it.
 
 ## Never
 - Never do a role's work in the session to save time, including writing or editing the specification.
