@@ -17,6 +17,7 @@
   - `Dependency audit absent: <reason>`
 - The architect, hardener, and QA own property-test verification for affected behavior; keep it separate from normal unit, coverage, and mutation runs.
 - `kevin finish` runs the kevin property suite (`bb --config kevin/tools/kevin/bb.edn property`) on every task's merge candidate through `kevin/verify.conf`.
+- `kevin check <id>` runs the checks of `kevin/checks.conf` on a task of a loop route: the commands of `kevin/verify.conf`, each only when the task changed a file its globs match.
 - Lint Kevin's Clojure and Babashka code with `bash test/lint.sh` (clj-kondo). A role that changes Clojure or Babashka code runs it before handoff. Errors and warnings fail; infos do not. CI and `kevin/verify.conf` run it too.
 - Any role may change `.clj-kondo/config.edn`. A suppression needs a Lore `Constraint:` with the reason. An entry teaches a macro when it is under `:lint-as` or `:hooks`, or is a macro-scoped exclusion `(<ns>/<macro> [<symbols>])` under a linter's `:exclude`; it needs no `Constraint:`. Any other entry that turns off or downgrades a linter, or excludes a symbol, namespace or file, is a suppression.
 - Verify `kevin/workflows/` with `kevin py test`, `kevin py coverage`, `kevin py crap`, `kevin py dry` and `kevin py mutate`, run in `kevin/workflows`. Scan it and audit its dependencies as the [Python guide](languages/python.md#scan-source-and-dependencies) says.

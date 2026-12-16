@@ -211,8 +211,8 @@
       (conf "routes.conf" "feature coder\n")
       (doseq [[flags problem] [["optional optional" "repeats flag 'optional'"]
                                 ["optional loud" "unknown flag 'loud'"]
-                                ["audit" "roles.conf: 'coder' has unknown flag 'audit' (only optional, gate, spec-judge, send-back)"]
-                                ["optional audit" "roles.conf: 'coder' has unknown flag 'audit' (only optional, gate, spec-judge, send-back)"]]]
+                                ["audit" "roles.conf: 'coder' has unknown flag 'audit' (only optional, gate, spec-judge, send-back, checked)"]
+                                ["optional audit" "roles.conf: 'coder' has unknown flag 'audit' (only optional, gate, spec-judge, send-back, checked)"]]]
         (conf "roles.conf" (str "coder strong subagent " flags "\n"))
         (let [[status _ errors] (check)]
           (should= 1 status)
@@ -306,7 +306,7 @@
       (conf "roles.conf" "specifier strong session\nreferee strong subagent judge\ncoder strong subagent\nqa fast subagent\n")
       (let [[status _ errors] (check)]
         (should= 1 status)
-        (should (some #(str/includes? % "roles.conf: 'referee' has unknown flag 'judge' (only optional, gate, spec-judge, send-back)") errors))))
+        (should (some #(str/includes? % "roles.conf: 'referee' has unknown flag 'judge' (only optional, gate, spec-judge, send-back, checked)") errors))))
 
     (it "refuses a route that names the spec-judge"
       (spit (str (fs/path *dir* "kevin/roles/spec-judge.md")) "fixture")
@@ -351,8 +351,8 @@
                 "CHECK: roles.conf: role 'specifier' listed twice"
                 "CHECK: roles.conf: 'coder' uses unknown tier 'weak' (see tiers.conf)"
                 "CHECK: roles.conf: 'coder' runs-as must be subagent or session, not 'robot'"
-                "CHECK: roles.conf: 'qa' has unknown flag 'flag' (only optional, gate, spec-judge, send-back)"
-                "CHECK: roles.conf: 'x' needs <role> <tier> <runs-as> [optional] [send-back]"
+                "CHECK: roles.conf: 'qa' has unknown flag 'flag' (only optional, gate, spec-judge, send-back, checked)"
+                "CHECK: roles.conf: 'x' needs <role> <tier> <runs-as> [optional] [send-back] [checked]"
                 "CHECK: routes.conf: route 'feature' listed twice"
                 "CHECK: routes.conf: feature: route 'qa,specifier' is out of order; follow kevin/roles.conf: specifier,Bad,done,specifier,coder,qa,x"
                 "CHECK: routes.conf: 'lonely' needs exactly <name> <role,role,...>"

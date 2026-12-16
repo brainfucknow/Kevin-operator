@@ -47,7 +47,13 @@ Role commands
                                   (exit 4) when a Not-tested trailer names a missing tool,
                                   unless --allow-missing-tool and an answered question
                                   names each one; a send-back role may name an earlier
-                                  role in --to, at most twice per task
+                                  role in --to, at most twice per task; a checked role
+                                  hands off only files that passed kevin check
+  check <id>                      run the checks of kevin/checks.conf that the task's changed
+                                  files call for, as the commit the task started from has
+                                  them, and record the result; exit 1 on a failed check, 2
+                                  on checks that cannot run, 3 after 3 runs in a row with
+                                  the same failed checks
   ask <id> <text>                 record a question and stop: needs operator
   review <id> [--allow-missing-tool] [-m text]
                                   ask the operator to approve the specification; checks
@@ -66,6 +72,9 @@ Catalogue commands
                                   what each spec revision sent back
   harvest                         print every task's history as one JSON line each, finished
                                   tasks first (handoff-protocol.md describes the keys)
+  stats                           print, per route, the tasks and how many a later task
+                                  repaired, by who found the defect; then each check's runs
+                                  and failures
   dispatch <role> <id> [backend]  run a role or gate headlessly (claude, codex, copilot, mistral)
   run <id> [backend]              dispatch stage after stage until done or blocked; runs the
                                   task's gates when the specification it dispatched waits for approval;

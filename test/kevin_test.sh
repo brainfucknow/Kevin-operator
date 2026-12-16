@@ -52,7 +52,7 @@ export PATH="$repo/kevin/bin:$PATH"
 out="$(kevin init)"
 assert_match "init prints the identity of record commits" "$out" "identity: tester <tester@example.com>"
 assert_match "init reports the catalogue" "$out" "roles: specifier architecture-design-reviewer coder cleaner architect hardener security-reviewer pr-reviewer qa"
-assert_match "init reports the routes" "$out" "routes: feature bugfix refactor harden spike spec-code-qa code-qa$"
+assert_match "init reports the routes" "$out" "routes: feature bugfix refactor harden spike spec-code-qa code-qa loop loop-code$"
 assert_eq "init is idempotent" "$(kevin init | head -n 1)" "identity: tester <tester@example.com>"
 assert_eq "init writes no git-bug data" "$(git for-each-ref refs/bugs refs/identities)" ""
 
@@ -244,7 +244,7 @@ assert_eq "the moved-commit refusal writes no record" "$(git rev-parse "swarm/$i
 assert_match "approve --rejected refuses a task not waiting for approval" "$(kevin approve "$ida" --rejected "A | b" 2>&1 || true)" "not waiting for approval"
 
 # routes
-assert_eq "routes lists the presets" "$(kevin routes | awk '{print $1}' | paste -sd ' ' -)" "feature bugfix refactor harden spike spec-code-qa code-qa"
+assert_eq "routes lists the presets" "$(kevin routes | awk '{print $1}' | paste -sd ' ' -)" "feature bugfix refactor harden spike spec-code-qa code-qa loop loop-code"
 assert_eq "new without --route records the feature route" "$(kevin new "Default" -m x | xargs kevin route)" "specifier,coder,cleaner,architect,hardener,security-reviewer,qa"
 assert_eq "spec-code-qa is recorded" "$(kevin new "Spec code" -m x --route spec-code-qa | xargs kevin route)" "specifier,coder,qa"
 assert_eq "code-qa is recorded" "$(kevin new "Code" -m x --route code-qa | xargs kevin route)" "coder,qa"
@@ -363,11 +363,83 @@ kevin start "$sc" >/dev/null && kevin handoff "$sc" >/dev/null
 set +e; err="$(kevin handoff "$sc" --to coder 2>&1)"; rc=$?; set -e
 assert_eq "the security reviewer cannot send back" "$rc $err" "1 kevin: --to coder is not on route 'coder,security-reviewer,qa' at or after stage:security-reviewer"
 
+# checks: a checked stage hands off only files that passed kevin check
+ck="$scratch/checks"
+mkdir -p "$ck" && cd "$ck"
+git init -q . && copy_kevin .
+printf 'docs docs/** true\nsrc src/** test -f src/ok\n' > kevin/checks.conf
+git add -A && git commit -q -m seed
+kevin init >/dev/null
+assert_eq "the loop route is recorded" "$(kevin new "Loop" -m x --route loop | xargs kevin route)" "specifier,build,diff-review"
+cid="$(kevin new "Checked" -m x --route loop-code)"
+kevin start "$cid" >/dev/null
+cw="$ck/.worktrees/$cid"
+mkdir "$cw/src" && echo x > "$cw/src/a" && git -C "$cw" add -A && git -C "$cw" commit -q -m "Add a"
+set +e; err="$(kevin handoff "$cid" 2>&1)"; rc=$?; set -e
+assert_eq "a checked stage refuses a handoff without a check run" "$rc $err" "1 kevin: this stage hands off only after its checks pass; run: kevin check $cid"
+head="$(git -C "$cw" rev-parse --short HEAD)"
+set +e; out="$(kevin check "$cid" 2>/dev/null)"; rc=$?; set -e
+assert_eq "a failed check exits 1 and names the check and the commit" "$rc $out" "1 CHECK: failed: src (exit 1)
+CHECKS: $cid fail at $head"
+assert_match "the check record carries the verdict" "$(git log -1 --format=%B "swarm/$cid")" "^Kevin-Checks: fail$"
+assert_match "show prints the check record" "$(kevin show "$cid")" "^result: failed: src$"
+assert_match "show prints the checks that did not apply" "$(kevin show "$cid")" "^  skipped: docs$"
+assert_eq "a check run keeps the stage" "$(kevin stage "$cid")" "build"
+set +e; err="$(kevin handoff "$cid" 2>&1)"; rc=$?; set -e
+assert_eq "a checked stage refuses a handoff after a failed run" "$rc $err" "1 kevin: checks failed at $head; fix the failures, then run: kevin check $cid"
+set +e; kevin check "$cid" >/dev/null 2>&1; out="$(kevin check "$cid" 2>/dev/null)"; rc=$?; set -e
+assert_eq "the third run with the same failed checks exits 3" "$rc" "3"
+assert_match "the third run prints STUCK" "$out" "^STUCK: the same checks failed 3 runs in a row; run: kevin ask $cid "
+touch "$cw/src/ok" && git -C "$cw" add -A && git -C "$cw" commit -q -m "Add ok"
+set +e; err="$(kevin handoff "$cid" 2>&1)"; rc=$?; set -e
+assert_match "a pass on older files does not count" "$rc $err" "^1 kevin: checks failed at $head"
+head="$(git -C "$cw" rev-parse --short HEAD)"
+out="$(kevin check "$cid" 2>/dev/null)"
+assert_match "a passing run prints each check and the verdict" "$out" "^CHECK: passed: src$"
+assert_match "a passing run prints pass at the commit" "$out" "^CHECKS: $cid pass at $head$"
+echo y > "$cw/src/b" && git -C "$cw" add -A && git -C "$cw" commit -q -m "Add b"
+set +e; err="$(kevin handoff "$cid" 2>&1)"; rc=$?; set -e
+assert_match "files changed after the pass need a new run" "$rc $err" "^1 kevin: files changed since the checks passed at "
+kevin check "$cid" >/dev/null 2>&1
+git -C "$cw" commit -q --allow-empty -m "Evidence"
+assert_match "an empty commit after the pass still hands off" "$(kevin handoff "$cid")" "^HANDOFF: $cid build -> diff-review at "
+assert_match "diff-review sends the task back to build" "$(kevin handoff "$cid" --to build)" "diff-review -> build"
+assert_match "the pass still covers unchanged files after a send-back" "$(kevin handoff "$cid")" "build -> diff-review"
+assert_eq "harvest gives the verdict of each check record" \
+  "$(kevin harvest | jq -c --arg id "$cid" 'select(.id == $id) | [.records[] | select(.type == "check") | .checks]')" '["fail","fail","fail","pass","pass"]'
+did="$(kevin new "Docs only" -m x --route loop-code)"
+kevin start "$did" >/dev/null
+dw="$ck/.worktrees/$did"
+echo z > "$dw/notes.txt" && git -C "$dw" add -A && git -C "$dw" commit -q -m "Add notes"
+assert_match "a task that no check applies to passes" "$(kevin check "$did" 2>/dev/null)" "^CHECKS: $did pass at "
+assert_match "its record lists every check as skipped" "$(kevin show "$did")" "^result: skipped: docs src$"
+printf 'src src/** true\n' > "$dw/kevin/checks.conf" && mkdir "$dw/src" && echo x > "$dw/src/a"
+git -C "$dw" add -A && git -C "$dw" commit -q -m "Loosen the checks"
+set +e; out="$(kevin check "$did" 2>/dev/null)"; rc=$?; set -e
+assert_eq "a task cannot loosen its own checks" "$rc $(grep -c '^CHECK: failed: src' <<<"$out")" "1 1"
+set +e; echo dirty > "$dw/src/c"; err="$(kevin check "$did" 2>&1)"; rc=$?; set -e
+assert_match "check refuses uncommitted changes" "$rc $err" "^1 kevin: uncommitted changes in "
+rm "$dw/src/c"
+fid="$(kevin new "Fix checked" -m x --route coder,qa --fixes "$cid" --found-by ci)"
+out="$(kevin stats)"
+assert_match "stats prints the header" "$out" "^ROUTE	TASKS	REPAIRED	pr-review	ci	operator	later-task$"
+assert_match "stats counts the repaired task on its route" "$out" "^build,diff-review	2	1	0	1	0	0$"
+assert_match "stats counts a check's runs and failures" "$out" "^CHECK	src	runs=6	failed=4$"
+assert_fails "stats with an argument" kevin stats now
+git rm -q kevin/checks.conf && git commit -q -m "Drop the checks"
+nid="$(kevin new "No checks" -m x --route loop-code)"
+kevin start "$nid" >/dev/null
+tip="$(git rev-parse "swarm/$nid")"
+set +e; out="$(kevin check "$nid" 2>/dev/null)"; rc=$?; set -e
+assert_eq "a task whose base has no checks.conf is misconfigured" "$rc $out" "2 CHECKS: MISCONFIGURED: kevin/checks.conf: missing on the branch the task started from"
+assert_eq "a misconfigured run records nothing" "$(git rev-parse "swarm/$nid")" "$tip"
+cd "$repo"
+
 # no audit flag
 sed -i 's/^coder     strong   subagent$/coder strong subagent audit/' kevin/roles.conf
 set +e; out="$(kevin check 2>&1)"; rc=$?; set -e
 assert_eq "check refuses the audit flag" "$rc" "1"
-assert_match "check names the audit flag as unknown" "$out" "^CHECK: roles.conf: 'coder' has unknown flag 'audit' \(only optional, gate, spec-judge, send-back\)$"
+assert_match "check names the audit flag as unknown" "$out" "^CHECK: roles.conf: 'coder' has unknown flag 'audit' \(only optional, gate, spec-judge, send-back, checked\)$"
 cp "$HERE/kevin/roles.conf" kevin/roles.conf
 assert_match "check accepts roles.conf without the flag" "$(kevin check)" "^CHECK: ok"
 id5="$(kevin new "First handoff" -m "x" --route "coder,qa")"
@@ -480,7 +552,7 @@ mkdir -p "$work/.github/plugin" && cp -R "$HERE/agents" "$HERE/ai.mistral.vibe" 
 
 # configuration check
 copy_kevin .
-assert_match "check passes on the shipped configuration" "$(kevin check)" "^CHECK: ok \(9 roles, 7 routes\)$"
+assert_match "check passes on the shipped configuration" "$(kevin check)" "^CHECK: ok \(11 roles, 9 routes\)$"
 assert_eq "the shipped configuration has the falsifier gate" "$(kevin gates)" "falsifier"
 check_fails() {
   local name="$1" expected="$2" out
@@ -673,7 +745,7 @@ assert_eq "harvest gives an open task's records their commit times and authors" 
 assert_eq "harvest gives the record time in UTC and the author name unchanged" \
   "$(echo "$line_f" | jq -r '.records[] | select(.text == "coded") | "\(.time) \(.recorded_by)"')" "2026-03-01T08:00:00Z Codex Ü"
 assert_eq "harvest ends every record with time and recorded_by" "$(echo "$out" | jq -c '.records[] | keys_unsorted' | sort -u)" \
-  '["type","from","stage","needs","route","commit","text","merged_into","rejected","spec_verdict","time","recorded_by","backend","dispatched"]'
+  '["type","from","stage","needs","route","commit","text","merged_into","rejected","spec_verdict","checks","time","recorded_by","backend","dispatched"]'
 assert_eq "harvest prints the same lines under another time zone" "$(TZ=Asia/Tokyo kevin harvest)" "$out"
 assert_eq "harvest prints one line per task" "$(echo "$out" | wc -l | tr -d ' ')" "2"
 assert_eq "every harvest line is JSON" "$(echo "$out" | jq -e -c 'type' | sort -u)" '"object"'
@@ -932,7 +1004,7 @@ assert_eq "harvest reads old records as new ones" "$(kevin harvest | jq -c --arg
 assert_eq "kevin does not rewrite old records" "$(git log -1 --format=%B "swarm/$jo" | grep -c '^SwarmForge-Verdict: stuck$')" "1"
 
 sed -i 's/^spec-judge \(.*\) spec-judge$/spec-judge \1 judge/' kevin/roles.conf
-assert_eq "check refuses the old judge flag" "$(kevin check 2>&1 | grep -c "roles.conf: 'spec-judge' has unknown flag 'judge' (only optional, gate, spec-judge, send-back)")" "1"
+assert_eq "check refuses the old judge flag" "$(kevin check 2>&1 | grep -c "roles.conf: 'spec-judge' has unknown flag 'judge' (only optional, gate, spec-judge, send-back, checked)")" "1"
 assert_fails "check fails on the old judge flag" kevin check
 copy_kevin .
 sed -i '/^spec-judge /d' kevin/roles.conf

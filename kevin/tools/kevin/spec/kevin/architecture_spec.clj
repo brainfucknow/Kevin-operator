@@ -24,7 +24,7 @@
 
 (def ^:private pure
   "The high-level namespaces: plain values in and out, no IO."
-  '#{kevin.lore kevin.record kevin.flow kevin.spec-revisions kevin.harvest kevin.feature-block kevin.coverage-args kevin.catalogue kevin.runtime kevin.missing-tools kevin.agents})
+  '#{kevin.lore kevin.record kevin.flow kevin.spec-revisions kevin.harvest kevin.feature-block kevin.coverage-args kevin.catalogue kevin.runtime kevin.missing-tools kevin.agents kevin.checks kevin.stats})
 
 (def ^:private allowed
   "The kevin namespaces each kevin namespace may require. Dependencies point from the
@@ -36,6 +36,8 @@
     kevin.record #{}
     kevin.flow #{kevin.record}
     kevin.catalogue #{}
+    kevin.checks #{}
+    kevin.stats #{kevin.checks}
     kevin.agents #{}
     kevin.spec-revisions #{kevin.lore kevin.record}
     kevin.harvest #{kevin.flow kevin.lore kevin.record}
@@ -61,7 +63,7 @@
     kevin.history #{kevin.flow kevin.lore kevin.record kevin.spec-revisions kevin.shell kevin.store}
     kevin.dispatch #{kevin.config kevin.flow kevin.installed kevin.record kevin.shell kevin.store kevin.task}
     kevin.missing-tools #{kevin.record}
-    kevin.task #{kevin.config kevin.exclude kevin.flow kevin.git kevin.harvest kevin.history kevin.hook kevin.lore kevin.metrics kevin.missing-tools kevin.options kevin.project-agents kevin.record kevin.installed kevin.runtime kevin.spec-revisions kevin.shell kevin.store kevin.tool kevin.verify}
+    kevin.task #{kevin.checks kevin.stats kevin.config kevin.exclude kevin.flow kevin.git kevin.harvest kevin.history kevin.hook kevin.lore kevin.metrics kevin.missing-tools kevin.options kevin.project-agents kevin.record kevin.installed kevin.runtime kevin.spec-revisions kevin.shell kevin.store kevin.tool kevin.verify}
     kevin.convert #{kevin.adapters kevin.agents kevin.config kevin.installed kevin.shell kevin.task}
     kevin.cli #{kevin.adapters kevin.config kevin.convert kevin.dispatch kevin.hook kevin.installed kevin.options kevin.project-agents kevin.runtime kevin.shell kevin.task kevin.tool}})
 

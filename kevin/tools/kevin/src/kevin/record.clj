@@ -90,6 +90,7 @@
    ["Kevin-Fixes" :fixes] ["Kevin-Found-By" :found-by]
    ["Kevin-Merged-Into" :merged-into] ["Kevin-Reviewed" :reviewed]
    ["Kevin-Spec-Verdict" :spec-verdict]
+   ["Kevin-Checks" :checks]
    ["Kevin-Missing-Tools" :missing-tools]
    ["Kevin-Backend" :backend] ["Kevin-Dispatched" :dispatched]])
 
@@ -168,7 +169,7 @@
 
 (def ^:private record-types
   #{"created" "question" "answer" "review" "approval" "changes-requested"
-    "route" "gates" "handoff" "spec-verdict" "finished" "moved"})
+    "route" "gates" "handoff" "spec-verdict" "check" "finished" "moved"})
 
 (defn recognized?
   "Whether parsed, legacy-normalized trailers identify a known task record."
@@ -356,14 +357,16 @@
     "route" [["route" route]]
     "gates" [["gates" (shown-gates gates)]]
     "handoff" [["to" stage] ["branch" (branch task)] ["commit" commit] ["files" files] ["summary" text]]
+    "check" [["commit" commit] ["result" text]]
     "finished" [["merged-into" merged-into]]
     "moved" [["path" text]]
     []))
 
-(defn- fields [{:keys [record from spec-verdict backend dispatched] :as rec}]
+(defn- fields [{:keys [record from spec-verdict checks backend dispatched] :as rec}]
   (concat
    [["type" record] ["from" from]]
    (when spec-verdict [["spec-verdict" spec-verdict]])
+   (when checks [["checks" checks]])
    (body-fields rec)
    (gate-fields rec)
    (when backend [["backend" (str backend " " dispatched)]])))

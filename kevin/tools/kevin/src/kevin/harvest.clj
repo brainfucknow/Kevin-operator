@@ -15,7 +15,7 @@
 
 (defn- record-entry
   "The record with every key of a harvested record, null where it does not apply."
-  [{:keys [record from stage needs route commit text merged-into rejected spec-verdict time recorded-by
+  [{:keys [record from stage needs route commit text merged-into rejected spec-verdict checks time recorded-by
            backend dispatched]
     :as rec}]
   (array-map
@@ -29,6 +29,7 @@
    "merged_into" (when (= "finished" record) merged-into)
    "rejected" (when (= "approval" record) (mapv rejected-entry rejected))
    "spec_verdict" (when (#{"spec-verdict" "changes-requested"} record) spec-verdict)
+   "checks" (when (= "check" record) checks)
    "time" time
    "recorded_by" recorded-by
    "backend" backend

@@ -115,7 +115,7 @@
 
 (def ^:private record-keys
   ["type" "from" "stage" "needs" "route" "commit" "text" "merged_into" "rejected" "spec_verdict"
-   "time" "recorded_by" "backend" "dispatched"])
+   "checks" "time" "recorded_by" "backend" "dispatched"])
 
 (defn- record-key-order
   "The record keys in the order the JSON text of line writes them. Generated

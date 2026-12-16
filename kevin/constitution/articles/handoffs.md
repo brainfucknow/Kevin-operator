@@ -17,6 +17,7 @@ hand. `kevin start` and `kevin show` print the records;
 - Record decisions and verification evidence under the shared [Lore rules](workflow.md#lore-trailers).
 - Commit first. `kevin handoff` refuses an uncommitted worktree.
 - `kevin handoff <id> -m "<one line>"` records your HEAD and moves the task to the next role on its route (`ROUTE:` from `kevin start`). After the last role on the route it moves the task to `stage:done`. A role not on the route is not consulted; do not do its work for it.
+- At a stage whose role has the `checked` flag in `roles.conf`, `kevin handoff` refuses until `kevin check <id>` passed for the files of the commit you hand off. `kevin check <id>` runs the checks of `kevin/checks.conf` that the task's changed files call for, with their output on stderr, and records the result.
 - Always hand off after completing a task, regardless of what changed. Formatting-only, manifest-only, audit-only, and other non-functional churn still move forward.
 - Pass `--to <role>` only when your role prompt says so. Do not send work backwards unless your role has the `send-back` flag in `roles.conf`. `kevin` accepts only your stage or a later role on the route, and `done` only from the route's last role. A `send-back` role may also name an earlier role on the route, other than the specifier, at most twice per task.
 - Do not write long handoff summaries. One line. The commits are the content.

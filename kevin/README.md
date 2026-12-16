@@ -12,6 +12,7 @@ this repository.
 | `routes.conf` | Named routes: which roles a task visits. `feature` is the default. |
 | `tiers.conf` | Model per tier per harness. |
 | `tools.conf` | The constitution tools and the commits they are pinned at. |
+| `checks.conf` | This repository's own checks, not a default for other projects. |
 | `constitution.md`, `constitution/articles/` | Rules every role obeys. |
 | `constitution/existing-code.md` | Refactoring policy read only when the project opts into `Existing code: ask before refactoring`. |
 | `roles/*.md` | What each role owns, verifies, and hands off. `orchestrator.md` is the session's own role. |
@@ -48,6 +49,7 @@ A project keeps its configuration in its own `kevin/`:
 | `project.md` | Required. The project article that the constitution reads, and `Minimum Kevin version: <major>.<minor>.<patch>`. `kevin init` writes a starter. Every command but `help`, `version` and `home` refuses a runtime older than that version. |
 | `roles.conf`, `routes.conf`, `tiers.conf`, `tools.conf` | Optional. Each replaces the runtime's file of the same name. A project `roles.conf` may drop roles, change their tiers and flags, and add roles. |
 | `roles/<role>.md` | The prompt of each role that the project's `roles.conf` adds: a title line, then a summary line. An added role is a stage or a gate, not a spec-judge. The Mistral Workflow backend also reads a file here for a runtime role, in place of the runtime's prompt. |
+| `checks.conf` | Optional: the checks `kevin check <id>` runs, one per line: `<name> <glob>[,<glob>...] <command>`. A task on a route with a `checked` role needs it. See [Checks](#checks). |
 | `verify.conf` | Optional: one shell command per line that `kevin finish` runs on the merge before it merges, for example `make test`. Without it, `kevin finish` runs none. |
 
 The prompts of the runtime's roles, the constitution, the language guides
@@ -67,6 +69,8 @@ kevin new "Spike: can X do Y?" -m "..." --route spike   # coder answers, qa chec
 kevin approve <id>    # operator; moves the task to the next role on the route
 kevin gates <id> falsifier   # operator turns the falsifier on for the task
 kevin ls              # id, stage, needs, route, gates, title
+kevin check <id>      # a role runs the task's checks and records the result
+kevin stats           # repairs per route, runs and failures per check
 kevin finish <id>     # at stage done, after the pull request's merge is pulled: verify, remove the branch
 ```
 
@@ -148,6 +152,10 @@ Catalogue settings:
   along the route again. `kevin` refuses the third send-back of a task. It
   combines with `optional`; a gate or a spec-judge cannot have it.
 
+- `checked` makes `kevin handoff` at the role's stage refuse until
+  `kevin check <id>` passed for the files of the commit handed off. A gate or
+  a spec-judge cannot have it.
+
 Optional reviewers keep the usual approval and handoff flow. The `feature`
 route includes the security reviewer; drop it per task with `kevin route`:
 
@@ -161,3 +169,34 @@ route includes the security reviewer; drop it per task with `kevin route`:
 kevin new "Migrate public API" -m "..." --route specifier,architecture-design-reviewer,coder,architect,qa
 kevin route <id> specifier,coder,cleaner,architect,hardener,qa
 ```
+
+## Checks
+
+The `loop` route is `specifier,build,diff-review`; `loop-code` leaves out the
+specifier. [build](roles/build.md) does the work of the coder, cleaner,
+architect and hardener stages in one step. [diff-review](roles/diff-review.md)
+reviews the finished diff once in a fresh context and sends work back at most
+twice.
+
+`build` has the `checked` flag, so `kevin check <id>` decides when it is
+complete:
+
+- kevin reads `kevin/checks.conf` from the commit the task started from. A
+  task cannot change its own checks; a change takes effect for later tasks.
+- A check runs when one of its globs matches a file the task changed. `**`
+  matches any text, `*` any text without a slash, `?` one character.
+- Every check that applies runs, with `bash -c` from the task worktree and its
+  output on stderr. kevin prints a `CHECK:` line per check and records a
+  `check` record: `pass` when each one exited 0, also when none applied.
+- Exit status: 0 for pass, 1 for fail, 2 with `CHECKS: MISCONFIGURED:` lines
+  when that commit has no usable `checks.conf` (nothing is recorded), 3 with a
+  `STUCK:` line after three runs in a row that failed on the same checks.
+- `kevin handoff` compares files, not commits: an empty commit after a pass
+  needs no new run.
+
+`kevin stats` prints a tab-separated line per route: its tasks, how many of
+them a later task repaired (`kevin new --fixes`), and the repairs by
+`--found-by` value; `later-task` counts a repair without one. A pull request
+target resolves through its merge commit `Merge pull request #<N> from
+<owner>/swarm/<id>`; `unattributed` counts the targets that name no known
+task. Then it prints a `CHECK` line per check with its runs and failures.

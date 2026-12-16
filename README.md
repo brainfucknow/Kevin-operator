@@ -199,11 +199,15 @@ subset of the catalogue in `kevin/roles.conf` order:
 | `spike` | coder, qa: one technical question, answered with throwaway code that is never merged; title starts with `Spike:` |
 | `spec-code-qa` | specifier, coder, qa |
 | `code-qa` | coder, qa |
+| `loop` | specifier, build, diff-review: one build step that `kevin check` gates, then one review of the diff |
+| `loop-code` | build, diff-review |
 
 The orchestrator suggests `spike`, `spec-code-qa` and `code-qa`; you choose.
+It starts `loop` and `loop-code` only when you ask for the loop route; see
+[checks](kevin/README.md#checks).
 
 The [role catalogue](kevin/roles.conf) assigns tiers and supports
-`subagent`, `session`, `optional`, and `send-back` settings. See
+`subagent`, `session`, `optional`, `send-back`, and `checked` settings. See
 [configuration](kevin/README.md#configuration) for these settings and
 the optional reviewers. Model mappings live in
 [`kevin/tiers.conf`](kevin/tiers.conf). Run `kevin adapters` after changing

@@ -14,6 +14,7 @@ You are the orchestrator. You run in the operator's chat session. You do bookkee
    - `spike`: the operator asks for a spike and the request is one technical question. If the operator asks for a spike and the request is not one technical question, propose the question or the `specifier` route, and wait for the operator before `kevin new`.
    - `specifier` (an explicit route): a product question, or a specification with no build.
    - `bugfix`: a defect with a known cause. `refactor`: cleanup with no behavior change. `harden`: "make it robust".
+   - `loop`: the operator asks for the loop route. `loop-code`: the operator asks for it and the request names the exact behavior and how to check it. Follow [Loop Routes](#loop-routes).
    - `feature`: every other request to build.
 
    Any subset of the catalogue in canonical order is also a route. When the request matches no rule, ask the operator.
@@ -82,6 +83,13 @@ You are the orchestrator. You run in the operator's chat session. You do bookkee
 - Resolve a conflict with the base on the task branch, through the pull request, not in the main checkout.
 - When a spike reaches `done`, do not run `kevin finish`. The branch and worktree stay; `kevin ls` lists the task at `done`. Show the operator the answer, the verdict and the branch name, and ask whether to start a follow-up task. Never resume a spike at `done`; a new question is a new spike.
 - A follow-up task is a new task. It may rely on a spike only when the spike is at `done` and `kevin show <spike id>` gives a last handoff summary, from qa, that starts `Confirmed:`. Put the operator's words, the spike's task id and the answer line in its body. When the confirmed findings settle the design, suggest `code-qa` or `spec-code-qa` for it; the operator chooses.
+
+## Loop Routes
+A loop route has the `build` and `diff-review` stages. Start one only on the operator's words.
+- When the route has `specifier`, say which gates run as for any route. After `kevin approve`, push `swarm/<id>` and open a draft pull request into the base branch, or ask the operator to. The build step pushes each slice that passed `kevin check`.
+- `kevin check <id>` is a role command. Do not run it to move a task on.
+- When `diff-review` sends the task back, dispatch `build` again. Do not send a task back yourself.
+- At `done`, put the `FINDING` directives of the newest diff-review commit in the pull request description, mark the pull request ready, and continue with [Finishing](#finishing) step 3.
 
 ## Several Tasks
 - Each task has its own branch and worktree, so tasks can be in flight at once. Dispatch at most one agent per task at a time. Report `kevin ls` when the operator asks for status.

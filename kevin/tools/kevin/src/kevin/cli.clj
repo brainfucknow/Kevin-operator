@@ -71,7 +71,10 @@
    "run" dispatch/run
    "adapters" (config/in-checkout adapters/adapters)
    "agent" project-agents/agent-command
-   "check" (config/in-checkout (fn [_] (config/check)))
+   "check" (fn [args] (if (empty? args)
+                        ((config/in-checkout (fn [_] (config/check))) args)
+                        (task/check args)))
+   "stats" task/stats
    "commit-msg" hook/commit-msg})
 
 (defn- help? [command] (contains? #{nil "" "-h" "--help" "help"} command))
