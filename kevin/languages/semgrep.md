@@ -23,5 +23,5 @@ uvx semgrep@1.183.0 scan <config flags> --metrics=off --disable-version-check --
 
 Exit 0 is clean, 1 is findings, and any other exit leaves the scan Not-tested.
 If an optional scan cannot run, record `Not-tested: semgrep: <reason>` and
-continue. For a required scanner, follow the [security-reviewer's missing-tool
-policy](../roles/security-reviewer.md#scanners).
+continue. For a required scanner, follow the [diff-review missing-tool
+policy](../roles/diff-review.md#security).

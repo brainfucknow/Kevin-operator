@@ -74,8 +74,8 @@ backend, and no line for one that carries nothing.
 including evidence, from role commits on the task's first-parent history:
 
 ```text
-LORE: 3e1f0a2 coder Constraint: keep the byline format
-LORE: 3e1f0a2 coder Rejected: byline as a trailer | breaks old commits
+LORE: 3e1f0a2 build Constraint: keep the byline format
+LORE: 3e1f0a2 build Rejected: byline as a trailer | breaks old commits
 ```
 
 Lines appear oldest commit first, then trailer order. Base-branch merges add
@@ -110,7 +110,8 @@ Use `kevin show <id>` when the brief omits needed history or evidence.
 | `kevin approve` / `kevin reject` | Approve advances the specifier; reject requests changes. Approval must match the reviewed role commit; a new specification needs review again. An answer or rejection is not approval. Each `--rejected "<finding> \| <reason>"` on approve records a gate finding the operator approved over as a `Rejected:` trailer of the approval record. |
 | `kevin spec-verdict <id> <spec-verdict> <text>` | Records the spec-judge's spec verdict on the newest spec revision ([rules](#spec-revisions)). |
 | `kevin ask` / `kevin answer` | Block for an operator decision, then resume the same role. |
-| `kevin handoff` | Requires a clean task worktree and needs `none`; records HEAD and advances to the next route role, then `done`. Use `--to` only as the role prompt directs; it names the current stage or a later route role, and `done` only after the route's last role. When the stage's role has the `send-back` flag, `--to` may also name an earlier route role other than the specifier; the task then moves forward along the route again. A send-back is a handoff record whose target comes before its sender on the route. `kevin` refuses the third send-back of a task. |
+| `kevin check <id>` | Records a `check` record on the role's commit: `checks: pass` or `fail`, and the passed, failed and skipped check names ([Checks](README.md#checks)). It keeps stage, route and needs. Requires a clean task worktree. |
+| `kevin handoff` | Requires a clean task worktree and needs `none`; at a stage whose role is `checked`, also that the newest `check` record is `pass` and its commit has the files of HEAD; records HEAD and advances to the next route role, then `done`. Use `--to` only as the role prompt directs; it names the current stage or a later route role, and `done` only after the route's last role. When the stage's role has the `send-back` flag, `--to` may also name an earlier route role other than the specifier; the task then moves forward along the route again. A send-back is a handoff record whose target comes before its sender on the route. `kevin` refuses the third send-back of a task. |
 | `kevin route <id> <route>` | Changes an open task's route, retaining the current stage. Roles must follow catalogue order. |
 | `kevin new --gates <gates>` / `kevin gates <id> [<gates>]` | `<gates>` is a comma list of gate roles (`kevin gates` lists them), or `none`. kevin stores each role once, in `roles.conf` order, and refuses an empty value or a role that is not a gate. A task without the option has gates `none`, also a task created before gates existed. `kevin gates <id>` prints the task's gates, one per line, and nothing for `none`. `kevin gates <id> <gates>` changes an open task's gates with a `gates` record that keeps stage, route and needs; it is not a spec revision. `kevin start` and `kevin show` print `GATES:` after `ROUTE:`; `kevin ls` prints the gates as the fifth column. |
 | `kevin next <role>` | Lists open tasks at that stage needing nothing; blocked tasks stay hidden. |
@@ -248,9 +249,9 @@ starts with `#` is a pull request; any other is a task id.
 - `records`, oldest first, as `kevin show` prints them. Every element has
   `type`, `from`, `stage`, `needs`, `route`, `commit` (created, review and
   handoff only), `text` (the free text of any record but created),
-  `merged_into` (finished), `rejected` (approval) and `spec_verdict` (a
-  spec-verdict record or an automatic send-back), each null where it does not
-  apply.
+  `merged_into` (finished), `rejected` (approval), `spec_verdict` (a
+  spec-verdict record or an automatic send-back) and `checks` (`pass` or
+  `fail` on a check record), each null where it does not apply.
   `rejected` holds one `{finding, reason, kind, severity}` per `Rejected:`
   trailer, split at the last ` | `; `kind` and `severity` come from a
   `DEFECT|PREMISE, CRITICAL|HIGH|MEDIUM|LOW: ` prefix, else null. `files:`

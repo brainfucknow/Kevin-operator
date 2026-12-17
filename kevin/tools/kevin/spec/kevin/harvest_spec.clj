@@ -33,7 +33,7 @@
 
 (def ^:private null-record
   {"type" nil "from" nil "stage" nil "needs" nil "route" nil "commit" nil "text" nil
-   "merged_into" nil "rejected" nil "spec_verdict" nil "time" nil "recorded_by" nil
+   "merged_into" nil "rejected" nil "spec_verdict" nil "checks" nil "time" nil "recorded_by" nil
    "backend" nil "dispatched" nil})
 
 (describe "line"
@@ -81,7 +81,7 @@
           entry (get-in (json/parse-string line) ["records" 0])
           raw (second (re-find #"\"records\":\[\{([^}]*)\}" line))]
       (should= ["type" "from" "stage" "needs" "route" "commit" "text" "merged_into" "rejected"
-                "spec_verdict" "time" "recorded_by" "backend" "dispatched"]
+                "spec_verdict" "checks" "time" "recorded_by" "backend" "dispatched"]
                (map second (re-seq #"\"(\w+)\":" raw)))
       (should= ["2026-03-01T08:00:00Z" "Codex"] [(get entry "time") (get entry "recorded_by")])))
 

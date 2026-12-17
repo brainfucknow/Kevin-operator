@@ -14,7 +14,7 @@
 ```text
 Implement handoff validation
 
-By coder.
+By build.
 ```
 
 - `kevin init` and `kevin start` install the commit-msg hook. In task worktrees it supplies a missing byline from the current stage (`KEVIN_ROLE` overrides), placing it before the final Git trailer block or appending it when no block exists. It refuses commits with reserved `Kevin-*` trailers, and commits whose role is not a stage role of `kevin/roles.conf`. It also accepts `orchestrator`, which is not in `kevin/roles.conf`. Do not skip hooks.

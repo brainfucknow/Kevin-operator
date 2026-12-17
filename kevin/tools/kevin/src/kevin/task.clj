@@ -2,6 +2,7 @@
   "The commands that create, move, and close tasks."
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
+            [kevin.checks :as checks]
             [kevin.config :as config]
             [kevin.exclude :as exclude]
             [kevin.flow :as flow]
@@ -19,6 +20,7 @@
             [kevin.installed :as installed]
             [kevin.spec-revisions :as spec-revisions]
             [kevin.shell :as shell]
+            [kevin.stats :as stats]
             [kevin.store :as store]
             [kevin.tool :as tool]
             [kevin.verify :as verify]))
@@ -273,6 +275,17 @@
 (defn- to-refusal [state target records]
   (flow/to-refusal state target (config/sends-back? (:stage state)) records))
 
+(defn- tree-of [commit]
+  (git (shell/repo-root) "rev-parse" (str commit "^{tree}")))
+
+(defn- checks-refusal
+  "Why the stage of state cannot hand off head, or nil: a stage whose role is
+  checked needs a passing check record for head's tree."
+  [id state records head]
+  (when (config/checked? (:stage state))
+    (let [newest (last (filter #(= "check" (:record %)) records))]
+      (checks/refusal id newest (and newest (= (tree-of (:commit newest)) (tree-of head)))))))
+
 (defn- handoff-entry
   "The store/write! step of handoff: re-checks the refusals against the records
   it appends to, then returns the handoff record."
@@ -281,6 +294,7 @@
     (let [state (last records)]
       (refuse (flow/handoff-refusal state (role-head id)))
       (refuse (to-refusal state target records))
+      (refuse (checks-refusal id state records head))
       (cond-> (flow/handoff state from to head summary)
         missing (assoc :missing-tools missing)
         carried (merge carried)))))
@@ -301,6 +315,7 @@
         _ (when (not= "done" to) (config/require-role to))
         head (role-head id)]
     (refuse (flow/handoff-refusal state head))
+    (refuse (checks-refusal id state (store/open-records id) head))
     (store/write! id (handoff-entry id target {:from from :to to :head head :summary summary
                                                :missing (when-not reviewed? (missing-tools! id head allow?))
                                                :carried carried}))
@@ -308,6 +323,54 @@
     (when (and (= "done" to) (fs/directory? (worktree-of id)))
       (git (worktree-of id) "reset" "--quiet" "--hard"))
     (println (str "HANDOFF: " id " " from " -> " to " at " head))))
+
+(defn- configured-checks
+  "The checks of kevin/checks.conf as the commit the task branch started from
+  has it, so a task cannot loosen its own checks. Stops with exit 2 when that
+  commit has no usable checks.conf."
+  [records]
+  (let [base (flow/created-commit records)
+        result (shell/run {:dir (shell/repo-root)} "git" "show" (str base ":kevin/checks.conf"))
+        found (when (shell/ok? result) (checks/parse (shell/conf-lines (:out result))))
+        problems (cond (not (shell/ok? result)) ["kevin/checks.conf: missing on the branch the task started from"]
+                       (empty? found) ["kevin/checks.conf: no checks"]
+                       :else (checks/problems found))]
+    (when (seq problems)
+      (doseq [problem problems] (println (str "CHECKS: MISCONFIGURED: " problem)))
+      (shell/fail 2 nil))
+    {:base base :checks found}))
+
+(defn- run-check
+  "The check with the exit status of its command, run with bash -c from dir
+  with its output on stderr. Prints the CHECK line."
+  [dir {:keys [name command] :as check}]
+  (let [exit (:exit (shell/run {:dir dir :out *err* :err *err*} "bash" "-c" command))]
+    (binding [*out* *err*] (flush))
+    (println (str "CHECK: " (if (zero? exit) "passed" "failed") ": " name
+                  (when-not (zero? exit) (str " (exit " exit ")"))))
+    (assoc check :exit exit)))
+
+(defn check
+  "Runs the checks that the task's changed files call for on the role's
+  commit, and records the result. Exits 0 on pass, 1 on fail, 2 when the
+  checks are misconfigured, 3 when the same checks failed three runs in a row."
+  [[id-arg & more]]
+  (when (seq more) (shell/die "check takes [<id>]"))
+  (let [id (open-task id-arg)
+        dir (worktree! id)
+        head (role-head id)
+        {:keys [base] found :checks} (configured-checks (store/open-records id))
+        changed (shell/lines (git dir "diff" "--name-only" "--no-renames" base head))
+        applicable (filter #(checks/applies? % changed) found)
+        results (mapv #(run-check dir %) applicable)
+        verdict (checks/verdict results)
+        skipped (map :name (remove (set applicable) found))]
+    (write! id "check" acting-role (constantly {:checks verdict :text (checks/summary results skipped)}))
+    (println (str "CHECKS: " id " " verdict " at " head))
+    (cond (checks/stuck? (store/open-records id))
+          (do (println (str "STUCK: the same checks failed " checks/stuck-after " runs in a row; run: kevin ask " id " \"<question>\""))
+              (shell/fail 3 nil))
+          (= "fail" verdict) (shell/fail 1 nil))))
 
 (defn ask [[id-arg & args]]
   (let [id (open-task id-arg)
@@ -528,6 +591,21 @@
     (when (fs/directory? dir) (git root "worktree" "remove" dir))
     (git root "branch" "-D" (record/branch id))
     (println (str "FINISHED: " id " merged into " target))))
+
+(defn stats
+  "Prints, per route, the tasks and how many a later task repaired, by who
+  found the defect; then, per check, its runs and failures. Reads only."
+  [args]
+  (when (seq args) (shell/die "stats takes no arguments"))
+  (when (plumbing/shallow?)
+    (shell/warn "shallow repository: older tasks are truncated or missing; run git fetch --unshallow"))
+  (let [tasks (for [{:keys [id records]} (history/harvest)
+                    :let [created (first (filter #(= "created" (:record %)) records))]]
+                {:id id :route (:route (last records)) :fixes (:fixes created) :found-by (:found-by created)
+                 :records records})
+        subjects (shell/lines (git (shell/repo-root) "log" "--merges" "--format=%s" "HEAD"))]
+    (run! println (stats/lines (stats/route-rows tasks (stats/pull-requests subjects))
+                               (stats/check-rows (mapcat :records tasks))))))
 
 (defn harvest
   "Prints each task kevin knows as one JSON line: the finished ones first, after

@@ -12,7 +12,7 @@ Feature: kevin init without git-bug
     When I run "kevin init"
     Then the exit status is 0
     And the output has the line "identity: <printed>"
-    And the output has the line "roles: specifier architecture-design-reviewer coder cleaner architect hardener security-reviewer pr-reviewer qa"
+    And the output has the line "roles: specifier architecture-design-reviewer coder cleaner architect hardener security-reviewer pr-reviewer qa build diff-review"
 
     Examples:
       | identity                    | printed                     |
@@ -25,4 +25,4 @@ Feature: kevin init without git-bug
     When I run "kevin init"
     Then the exit status is 0
     And the output has the line "identity: operator <operator@kevin.local>"
-    And the output has the line "roles: specifier architecture-design-reviewer coder cleaner architect hardener security-reviewer pr-reviewer qa"
+    And the output has the line "roles: specifier architecture-design-reviewer coder cleaner architect hardener security-reviewer pr-reviewer qa build diff-review"

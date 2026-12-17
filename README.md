@@ -110,13 +110,16 @@ Open the project in your harness and ask:
 /swarm Users can log in with email and password; lock the account after five failures.
 ```
 
-For the default `feature` route, the session orchestrates:
+For the default `loop` route, the session orchestrates:
 
 1. The specifier commits criteria and independent QA, then stops for your
    approval. You can request changes or adjust the route before approving.
-2. Roles implement, review, and verify on the task branch, committing and
-   handing off in sequence. Questions stop the task until you answer in chat.
-3. The task branch goes to the base branch through a pull request. After
+2. The build step implements the criteria slice by slice on the task branch.
+   It hands off only after `kevin check` passed. Questions stop the task
+   until you answer in chat.
+3. The diff-review step reviews the whole diff in a fresh context. It sends
+   work back to build at most twice and leaves its other findings for you.
+4. The task branch goes to the base branch through a pull request. After
    it merges with a merge commit and the main checkout pulls it,
    `kevin finish` verifies HEAD and removes the task branch and worktree.
    It never commits on a protected branch: main, master, develop, release
@@ -137,7 +140,7 @@ build; Kevin builds it.
   them in the request so the roles use their terms and decisions.
 - Paste the text of a spec from `/to-spec` into the request. An issue
   reference alone is not enough: no role reads the issue tracker. When the
-  spec names the exact behavior and how to check it, choose the `code-qa`
+  spec names the exact behavior and how to check it, choose the `loop-code`
   route.
 - Start one task for each ticket from `/to-tickets`. Start a blocked
   ticket's task only after the tasks of its blocking tickets are merged into
@@ -192,20 +195,15 @@ subset of the catalogue in `kevin/roles.conf` order:
 
 | Route | Roles |
 |---|---|
-| `feature` (default) | specifier, coder, cleaner, architect, hardener, security-reviewer, qa |
-| `bugfix` | specifier, coder, cleaner, qa |
-| `refactor` | cleaner, architect, hardener |
-| `harden` | hardener, qa |
-| `spike` | coder, qa: one technical question, answered with throwaway code that is never merged; title starts with `Spike:` |
-| `spec-code-qa` | specifier, coder, qa |
-| `code-qa` | coder, qa |
+| `loop` (default) | specifier, build, diff-review: one build step that `kevin check` gates, then one review of the diff |
+| `loop-code` | build, diff-review |
 
-The orchestrator suggests `spike`, `spec-code-qa` and `code-qa`; you choose.
+The orchestrator suggests `loop-code`; you choose. See
+[checks](kevin/README.md#checks).
 
 The [role catalogue](kevin/roles.conf) assigns tiers and supports
-`subagent`, `session`, `optional`, and `send-back` settings. See
-[configuration](kevin/README.md#configuration) for these settings and
-the optional reviewers. Model mappings live in
+`subagent`, `session`, `optional`, `send-back`, and `checked` settings. See
+[configuration](kevin/README.md#configuration) for these settings. Model mappings live in
 [`kevin/tiers.conf`](kevin/tiers.conf). Run `kevin adapters` after changing
 roles or tiers: in this source checkout it also regenerates the plugin
 agents.
